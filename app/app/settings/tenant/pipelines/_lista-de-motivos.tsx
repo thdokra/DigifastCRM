@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
 import { MAX_CARACTERES_DO_MOTIVO, MAX_MOTIVOS_DO_FUNIL } from "@/lib/schemas/settings";
+import { cn } from "@/lib/utils";
 import { Trash } from "@/lib/ui/icons";
 
 export interface Motivo {
@@ -97,10 +98,18 @@ export function ListaDeMotivos({
       </Label>
       {itens.map((motivo, indice) => (
         // A chave é a posição: o rótulo muda a cada tecla e recriaria o campo em uso.
-        <div key={indice} className="flex items-center gap-2" data-testid={`${id}-linha`}>
+        <div
+          key={indice}
+          // No celular a categoria desce: ao lado, ela deixava 69px para o nome.
+          className={cn("flex items-center gap-2", categorias && "flex-wrap sm:flex-nowrap")}
+          data-testid={`${id}-linha`}
+        >
           <Input
             aria-label={`${titulo} ${indice + 1}`}
-            className="h-8 min-w-0 max-w-sm flex-1 text-xs"
+            className={cn(
+              "h-8 min-w-0 max-w-sm flex-1 text-xs",
+              categorias && "basis-full sm:basis-0",
+            )}
             maxLength={MAX_CARACTERES_DO_MOTIVO}
             value={motivo.label}
             onChange={(e) => trocar(indice, { label: e.target.value })}
@@ -114,7 +123,7 @@ export function ListaDeMotivos({
               }
             >
               <SelectTrigger
-                className="h-8 w-32 shrink-0 text-xs sm:w-56"
+                className="h-8 w-auto min-w-0 flex-1 text-xs sm:w-56 sm:flex-none"
                 aria-label={`${t("Categoria do motivo")} ${motivo.label}`}
               >
                 <SelectValue />
