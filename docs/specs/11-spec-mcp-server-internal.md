@@ -518,7 +518,7 @@ outputSchema: z.object({
 ```
 
 Recebe só a diferença; os motivos não citados ficam como estão. `adicionar` com um motivo que já
-existe troca a categoria dele. O rótulo não aceita vírgula, porque a tela a usa como separador.
+existe troca a categoria dele. O rótulo é texto livre de até 80 caracteres, vírgula inclusive.
 Remover um motivo não altera negócio já perdido.
 
 **Escopo e papel**: `write`, `requiresRole: "admin"`, `requiresScope: "mcp:write"`, `apenasHumano`: o

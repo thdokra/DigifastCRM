@@ -449,6 +449,10 @@ export function aplicarIaPodeLer(
  */
 export const MAX_CAMPOS_DO_NEGOCIO = 100;
 
+/** Os tetos dos motivos de perda e de ganho de um funil: quantos, e o tamanho de cada um. */
+export const MAX_MOTIVOS_DO_FUNIL = 50;
+export const MAX_CARACTERES_DO_MOTIVO = 80;
+
 /** A recusa do teto, legível: diz o número e o que não entra na conta. */
 export const MENSAGEM_DO_TETO_DE_CAMPOS_DO_NEGOCIO = `O funil aceita no máximo ${MAX_CAMPOS_DO_NEGOCIO} campos do negócio. Os campos do contato não entram nesta conta.`;
 
@@ -531,14 +535,14 @@ export const pipelineConfigPatchSchema = z.object({
   lost_reasons: z
     .array(
       z.union([
-        z.string().min(1).max(80),
+        z.string().min(1).max(MAX_CARACTERES_DO_MOTIVO),
         z.object({
-          label: z.string().min(1).max(80),
+          label: z.string().min(1).max(MAX_CARACTERES_DO_MOTIVO),
           categoria: z.string().min(1).max(40).optional(),
         }),
       ]),
     )
-    .max(50)
+    .max(MAX_MOTIVOS_DO_FUNIL)
     .optional(),
   /**
    * AS CATEGORIAS DE PERDA DESTE FUNIL (#4437).
@@ -574,7 +578,10 @@ export const pipelineConfigPatchSchema = z.object({
    * passa (`recusaDeMotivoDoGanho`, o equivalente do ganho à CHECK que o banco
    * já tem para a perda — para o ganho não há trigger, então quem aplica é aqui).
    */
-  won_reasons: z.array(z.string().min(1).max(80)).max(50).optional(),
+  won_reasons: z
+    .array(z.string().min(1).max(MAX_CARACTERES_DO_MOTIVO))
+    .max(MAX_MOTIVOS_DO_FUNIL)
+    .optional(),
   /** Obrigatóriedade do motivo de ganho, opt-in por funil (padrão: não exigir). */
   won_reason_required: z.boolean().optional(),
   /**

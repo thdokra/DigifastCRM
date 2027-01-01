@@ -1778,7 +1778,7 @@ describe("a IA pode ler este campo (#4669)", () => {
  *    escondia "Mérito", e a categoria fora da lista só existia no motivo que já
  *    a tinha;
  *  - a categoria era buscada pelo TEXTO do motivo ao salvar, então renomear o
- *    motivo na caixa a apagava. O caso real do "Risco" gravado à mão antes
+ *    motivo a apagava. O caso real do "Risco" gravado à mão antes
  *    desta tela existir é o controle de todos os casos abaixo.
  */
 describe("categorias de perda do funil (#4437)", () => {
@@ -1806,7 +1806,6 @@ describe("categorias de perda do funil (#4437)", () => {
     abrirEditores();
   };
   const patchSalvo = () => vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1];
-  const motivos = () => screen.getByLabelText("Motivos de perda") as HTMLInputElement;
   const salvar = () =>
     fireEvent.click(screen.getByRole("button", { name: "Salvar vocabulário e campos" }));
 
@@ -1831,14 +1830,17 @@ describe("categorias de perda do funil (#4437)", () => {
     expect(screen.queryByRole("option", { name: "Mérito" })).toBeNull();
   });
 
-  it("renomear o motivo na caixa MANTÉM a categoria dele", () => {
+  it("renomear o motivo MANTÉM a categoria dele", () => {
     tela(FUNIL_DA_LOJA_DECLARADO);
 
-    fireEvent.change(motivos(), { target: { value: "É fornecedor, Fraude confirmada" } });
+    fireEvent.change(screen.getByLabelText("Motivos de perda 3"), {
+      target: { value: "Fraude confirmada" },
+    });
     salvar();
 
     expect(patchSalvo().lost_reasons).toEqual([
       "É fornecedor",
+      "Card duplicado",
       { label: "Fraude confirmada", categoria: "Risco" },
     ]);
   });
@@ -1899,12 +1901,119 @@ it("clicar nos rótulos do vocabulário e dos motivos foca os campos do próprio
     ["Negócio", "Pedido"],
     ["Ganho", "Pago"],
     ["Perdido", "Cancelado"],
-    ["Motivos de perda (separados por vírgula)", "Preço"],
-    ["Motivos de ganho (separados por vírgula)", "Prazo"],
+    // O rótulo dos motivos leva ao campo do motivo NOVO, que nasce vazio (#7626).
+    ["Motivos de perda", ""],
+    ["Motivos de ganho", ""],
   ] as const) {
     const campo = editor.getByLabelText(rotulo);
     expect(campo).toHaveValue(valor);
     await userEvent.click(editor.getByText(rotulo, { selector: "label" }));
     expect(campo).toHaveFocus();
   }
+});
+
+/**
+ * UM MOTIVO POR LINHA (#7626). A caixa única separava por vírgula, e "Caro, sem
+ * verba" virava dois motivos ao salvar.
+ */
+describe("motivos do funil, um por linha (#7626)", () => {
+  const loja = (settings: Record<string, unknown>): PipelineRow => ({
+    id: "66666666-6666-4666-8666-666666666666",
+    name: "Loja",
+    slug: "loja",
+    vocabulary: null,
+    settings,
+  });
+  const tela = (settings: Record<string, unknown>) => {
+    render(<PipelinesClient pipelines={[loja(settings)]} podeEditarConfig />);
+    abrirEditores();
+  };
+  const patchSalvo = () => vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1];
+  const salvar = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Salvar vocabulário e campos" }));
+  const digitar = (campo: string, valor: string) =>
+    fireEvent.change(screen.getByLabelText(campo), { target: { value: valor } });
+  const acrescentar = (qual: "perda" | "ganho") =>
+    fireEvent.click(screen.getByRole("button", { name: `Acrescentar motivo de ${qual}` }));
+
+  beforeEach(() => vi.mocked(updatePipelineConfig).mockClear());
+
+  it("motivo com vírgula continua sendo UM motivo, na perda e no ganho", () => {
+    tela({ lost_reasons: ["Preço, prazo"], won_reasons: ["Preço, prazo"] });
+    digitar("Motivos de perda", "Caro, sem verba");
+    acrescentar("perda");
+    digitar("Motivos de ganho", "Indicação, parceiro");
+    acrescentar("ganho");
+    salvar();
+
+    expect(patchSalvo().lost_reasons).toEqual(["Preço, prazo", "Caro, sem verba"]);
+    expect(patchSalvo().won_reasons).toEqual(["Preço, prazo", "Indicação, parceiro"]);
+  });
+
+  it("Enter acrescenta, limpa o campo e mantém o foco para o próximo", async () => {
+    tela({});
+    const campo = screen.getByLabelText("Motivos de perda");
+    await userEvent.type(campo, "Achou caro{Enter}Sumiu{Enter}");
+
+    expect(screen.getByLabelText("Motivos de perda 1")).toHaveValue("Achou caro");
+    expect(screen.getByLabelText("Motivos de perda 2")).toHaveValue("Sumiu");
+    expect(campo).toHaveValue("");
+    expect(campo).toHaveFocus();
+  });
+
+  it("salvar leva junto o motivo digitado e não acrescentado", () => {
+    tela({ lost_reasons: ["Preço"] });
+    digitar("Motivos de perda", "  Sumiu ");
+    salvar();
+
+    expect(patchSalvo().lost_reasons).toEqual(["Preço", "Sumiu"]);
+    // E a tela mostra o que gravou: virou linha, o campo esvaziou.
+    expect(screen.getByLabelText("Motivos de perda 2")).toHaveValue("Sumiu");
+    expect(screen.getByLabelText("Motivos de perda")).toHaveValue("");
+  });
+
+  it("repetido não entra, e o aviso some quando se volta a digitar", () => {
+    tela({ lost_reasons: ["Preço"] });
+    digitar("Motivos de perda", "Preço");
+    acrescentar("perda");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Este motivo já existe neste funil.");
+    expect(screen.queryByLabelText("Motivos de perda 2")).toBeNull();
+    digitar("Motivos de perda", "Preço alto");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("remover tira só aquela linha, com a categoria dela, e o foco vai para o campo novo", async () => {
+    tela({
+      lost_reasons: [
+        { label: "Preço", categoria: "Nós" },
+        { label: "Sumiu", categoria: "Ausência" },
+        "Prazo",
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Remover motivo Preço" }));
+    expect(screen.getByLabelText("Motivos de perda")).toHaveFocus();
+    salvar();
+
+    expect(patchSalvo().lost_reasons).toEqual([{ label: "Sumiu", categoria: "Ausência" }, "Prazo"]);
+  });
+
+  it("linha apagada até o fim não é gravada, e nomes que ficaram iguais viram um", () => {
+    tela({ lost_reasons: ["Preço", "Sumiu", { label: "Prazo", categoria: "Nós" }] });
+    digitar("Motivos de perda 1", "   ");
+    digitar("Motivos de perda 2", "Prazo");
+    salvar();
+
+    expect(patchSalvo().lost_reasons).toEqual(["Prazo"]);
+  });
+
+  it("com 50 motivos, o 51º é recusado no botão e no salvar", () => {
+    tela({ won_reasons: Array.from({ length: 50 }, (_, i) => `m${i}`) });
+    digitar("Motivos de ganho", "mais um");
+    acrescentar("ganho");
+    expect(screen.getByRole("alert")).toHaveTextContent("Limite de 50 motivos atingido.");
+    salvar();
+
+    expect(updatePipelineConfig).not.toHaveBeenCalled();
+  });
 });

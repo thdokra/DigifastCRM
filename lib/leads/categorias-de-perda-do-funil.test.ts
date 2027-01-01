@@ -22,9 +22,7 @@ import {
   categoriasDeclaradasDoFunil,
   categoriasDoFunil,
   categoriasEditaveisDoFunil,
-  categoriasQueSobrevivemAoTexto,
   categoriasUsadasPelosMotivos,
-  rotulosDaCaixaDeMotivos,
 } from "./motivos-de-perda-do-funil";
 
 /** O funil da issue: dois motivos administrativos sem categoria e o "Risco" à mão. */
@@ -106,103 +104,6 @@ describe("catálogo de categorias do funil (#4437)", () => {
     const muitas = Array.from({ length: 35 }, (_, i) => `Categoria ${i}`);
     expect(categoriasDeclaradasDoFunil({ lost_reason_categories: muitas })).toHaveLength(30);
     expect(categoriasDeclaradasDoFunil({ lost_reason_categories: muitas })?.[0]).toBe("Categoria 0");
-  });
-});
-
-describe("renomear o motivo carrega a categoria (#4437)", () => {
-  const categorias = {
-    "Possível fraude": "Risco",
-    "É fornecedor": "Operacional",
-    Price: "Nós",
-  };
-
-  it("a chave é a POSIÇÃO, não o texto: renomear mantém a categoria", () => {
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["Possível fraude", "É fornecedor", "Price"],
-        ["Fraude confirmada", "É fornecedor", "Price"],
-        categorias,
-      ),
-    ).toEqual({ "Fraude confirmada": "Risco", "É fornecedor": "Operacional", Price: "Nós" });
-  });
-
-  it("digitar letra a letra também mantém — cada tecla é um diff 1:1", () => {
-    // O mapa é anotado como `Record<string, string>` de propósito: o retorno de
-    // `categoriasQueSobrevivemAoTexto` é um record de strings, e deixar o tipo
-    // ser inferido do literal (`{ "Possível fraude": string }`) exigiria essa
-    // chave em TODA atribuição — o `tsc` do CI reprovava em TS2741 (run do head
-    // 355fb3c516, verify-parte (1)). A chave é o rótulo que o funil usa
-    // ("Possível fraude", ver `FUNIL_DA_ISSUE`); a categoria é a mesma do
-    // vínculo gravado à mão.
-    let atual: Record<string, string> = { "Possível fraude": "Risco" };
-    let rotulos = ["Possível fraude"];
-    for (const passo of ["Possível fraud", "Possível fraude r", "Possível fraude re", "Risco alto"]) {
-      const proximos = [passo];
-      atual = categoriasQueSobrevivemAoTexto(rotulos, proximos, atual);
-      rotulos = proximos;
-    }
-    expect(atual).toEqual({ "Risco alto": "Risco" });
-  });
-
-  it("reordenar não é renomear: os rótulos iguais levam a categoria com eles", () => {
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["Possível fraude", "Price"],
-        ["Price", "Possível fraude"],
-        categorias,
-      ),
-    ).toEqual({ Price: "Nós", "Possível fraude": "Risco" });
-  });
-
-  it("motivo novo nasce sem categoria; motivo apagado leva a dele embora", () => {
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["Possível fraude", "Price"],
-        ["Possível fraude", "Price", "Sem orçamento"],
-        categorias,
-      ),
-    ).toEqual({ "Possível fraude": "Risco", Price: "Nós" });
-    expect(
-      categoriasQueSobrevivemAoTexto(["Possível fraude", "Price"], ["Price"], categorias),
-    ).toEqual({ Price: "Nós" });
-  });
-
-  it("apagar um e criar outro no MESMO save não herda categoria (contagem diferente)", () => {
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["Possível fraude", "É fornecedor"],
-        ["Sem orçamento"],
-        categorias,
-      ),
-    ).toEqual({});
-  });
-
-  it("renomear um e criar outro no mesmo save: herda só o que tem par", () => {
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["Possível fraude", "Price"],
-        ["Fraude confirmada", "Price", "Sem orçamento"],
-        categorias,
-      ),
-    ).toEqual({ "Fraude confirmada": "Risco", Price: "Nós" });
-  });
-
-  it("apagar um e renomear outro no MESMO evento: a categoria vai para o renomeado", () => {
-    // Colar a lista inteira na caixa apaga "Card duplicado" e renomeia o motivo
-    // do "Risco" de uma vez — parear por posição daria a categoria ao motivo
-    // errado; a semelhança do texto ("fraude") acha o par certo.
-    expect(
-      categoriasQueSobrevivemAoTexto(
-        ["É fornecedor", "Card duplicado", "Possível fraude"],
-        ["É fornecedor", "Fraude confirmada"],
-        categorias,
-      ),
-    ).toEqual({ "Fraude confirmada": "Risco", "É fornecedor": "Operacional" });
-  });
-
-  it("caixa vazia zera o mapa: nada de categoria órfã sobrando", () => {
-    expect(categoriasQueSobrevivemAoTexto(["Price"], [], categorias)).toEqual({});
-    expect(rotulosDaCaixaDeMotivos(" , ,, ")).toEqual([]);
   });
 });
 

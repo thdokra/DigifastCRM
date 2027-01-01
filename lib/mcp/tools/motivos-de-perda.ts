@@ -13,20 +13,12 @@ import { z } from "zod";
 import { ApiError, FalhaExplicada } from "@/lib/api/types";
 import { audit } from "@/lib/audit";
 import { motivosComCategoriaDoFunil } from "@/lib/leads/motivos-de-perda-do-funil";
-import { pipelineConfigPatchSchema } from "@/lib/schemas/settings";
+import { MAX_CARACTERES_DO_MOTIVO, pipelineConfigPatchSchema } from "@/lib/schemas/settings";
 
 import { falhaInterna } from "../falha-interna";
 import type { McpToolDefinition } from "../types";
 
-/** A tela de Funis edita os motivos numa caixa separada por vírgula: um rótulo com vírgula viraria dois no próximo salvar. */
-const rotulo = z
-  .string()
-  .trim()
-  .min(1)
-  .max(80)
-  .refine((v) => !v.includes(","), {
-    message: "O motivo não pode ter vírgula: a tela de Funis a usa para separar motivos.",
-  });
+const rotulo = z.string().trim().min(1).max(MAX_CARACTERES_DO_MOTIVO);
 
 const inputShape = {
   pipeline_id: z.string().uuid(),

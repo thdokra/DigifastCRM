@@ -4,7 +4,6 @@ import { z } from "zod";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 
 import { audit } from "@/lib/audit";
-import { rotulosDaCaixaDeMotivos } from "@/lib/leads/motivos-de-perda-do-funil";
 import { catalogEntry } from "@/lib/mcp/tools/catalog";
 
 import type { McpContext } from "../types";
@@ -168,12 +167,11 @@ describe("crm_update_pipeline_lost_reasons", () => {
     expect(cheio.gravacoes).toEqual([]);
   });
 
-  it("recusa vírgula no motivo, que a tela de Funis partiria em dois", () => {
-    expect(rotulosDaCaixaDeMotivos("Caro, sem verba")).toHaveLength(2);
-    const com = (label: string) =>
-      entrada.safeParse({ pipeline_id: FUNIL, adicionar: [{ label }] }).success;
-    expect(com("Caro, sem verba")).toBe(false);
-    expect(com("Caro e sem verba")).toBe(true);
+  it("aceita vírgula no motivo: a tela de Funis cadastra um por linha (#7626)", async () => {
+    const { ctx, gravacoes } = banco({ lost_reasons: [] });
+    const args = entrada.parse({ pipeline_id: FUNIL, adicionar: [{ label: "Caro, sem verba" }] });
+    await chamar(args, ctx());
+    expect(JSON.stringify(gravacoes)).toContain('"lost_reasons":["Caro, sem verba"]');
   });
 
   it("é de administrador e o turno do assistente não a monta", () => {
