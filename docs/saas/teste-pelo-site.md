@@ -76,6 +76,14 @@ teste usa o teto do plano inteiro.
 Para escolher o número: clientes por dia × dias de teste × custo de IA por conversa. Com 30 por dia, 14
 dias e US$ 0,03 por conversa, são US$ 12,60.
 
+Duas coisas que o teto do teste **não** cobre hoje:
+
+- **O fim do teste sem pagamento.** Quando o teste acaba e ninguém assinou, a assinatura passa para
+  em atraso e só é suspensa depois dos avisos da seção 4. Nessa janela, a IA volta a usar o teto do
+  plano, não o do teste.
+- **A virada do mês.** O gasto de IA conta por mês do calendário. Um teste que atravessa a virada
+  do mês tem o teto do teste duas vezes.
+
 ## 4. O que a pessoa vê no fim do teste
 
 | Quando | O que acontece |
