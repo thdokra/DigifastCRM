@@ -44,8 +44,7 @@ import { modoDeReabertura } from "@/lib/leads/reabertura";
 import { devolverConversaNaRetomada } from "@/lib/leads/cliente-que-volta";
 import {
   categoriasEditaveisDoFunil,
-  categoriasQueSobrevivemAoTexto,
-  rotulosDaCaixaDeMotivos,
+  motivosComCategoriaDoFunil,
 } from "@/lib/leads/motivos-de-perda-do-funil";
 import { rotuloDoTipo } from "@/lib/schemas/rotulos-do-campo";
 import { EditorDeAtalhos } from "./_atalhos-do-card";
@@ -56,6 +55,7 @@ import {
   camposDoFunilPatchSchema,
   customFieldSchema,
   MAX_CAMPOS_DO_NEGOCIO,
+  MAX_MOTIVOS_DO_FUNIL,
   type CustomFieldDef,
 } from "@/lib/schemas/settings";
 import {
@@ -77,6 +77,7 @@ import { RolagemDeChegada, type Chegada } from "@/lib/ui/rolagem-de-chegada";
 import { AgentMappingSection, ancoraDoMapeamento } from "./_mapping";
 import { StagesSection, ancoraDasEtapas } from "./_stages";
 import { CategoriasDePerda } from "./_categorias-de-perda";
+import { ListaDeMotivos, motivosParaSalvar, type MotivosEmEdicao } from "./_lista-de-motivos";
 
 export interface PipelineRow {
   id: string;
@@ -383,37 +384,6 @@ export function normalizaMostrarQuando(
   );
   return montaMostrarQuando(completas, modoDeclarado(condicao));
 }
-
-/**
- * Os RÓTULOS cadastrados (issue #1537): `lost_reasons` aceita texto puro E
- * `{ label, categoria }`, e esta caixa é sempre rótulo — o objeto é guardado
- * aqui embaixo, na hora de salvar.
- */
-function readLostReasons(settings: Record<string, unknown> | null): string[] {
-  if (!settings) return [];
-  const r = (settings as { lost_reasons?: unknown }).lost_reasons;
-  if (!Array.isArray(r)) return [];
-  return r
-    .map((item) => (typeof item === "string" ? item : (item as { label?: unknown })?.label))
-    .filter((v): v is string => typeof v === "string");
-}
-
-/** Rótulo → categoria gravada (issue #1537). Sem categoria é ausência, não "". */
-function readCategorias(settings: Record<string, unknown> | null): Record<string, string> {
-  const saida: Record<string, string> = {};
-  if (!settings) return saida;
-  const r = (settings as { lost_reasons?: unknown }).lost_reasons;
-  if (!Array.isArray(r)) return saida;
-  for (const item of r) {
-    if (typeof item !== "object" || item === null) continue;
-    const { label, categoria } = item as { label?: unknown; categoria?: unknown };
-    if (typeof label === "string" && typeof categoria === "string" && categoria.trim()) {
-      saida[label.trim()] = categoria.trim();
-    }
-  }
-  return saida;
-}
-
 
 function readWonReasons(settings: Record<string, unknown> | null): string[] {
   const r = (settings as { won_reasons?: unknown } | null)?.won_reasons;
@@ -1019,11 +989,17 @@ function PipelineEditor({
   const [deal, setDeal] = useState(v.deal ?? "Negócio");
   const [won, setWon] = useState(v.won ?? "Ganho");
   const [lost, setLost] = useState(v.lost ?? "Perdido");
-  const [reasonsText, setReasonsText] = useState(readLostReasons(pipeline.settings).join(", "));
-  const [wonReasonsText, setWonReasonsText] = useState(readWonReasons(pipeline.settings).join(", "));
-  const [categorias, setCategorias] = useState<Record<string, string>>(() =>
-    readCategorias(pipeline.settings),
-  );
+  const [motivosDePerda, setMotivosDePerda] = useState<MotivosEmEdicao>(() => ({
+    itens: motivosComCategoriaDoFunil(pipeline.settings).map(({ valor, categoria }) => ({
+      label: valor,
+      categoria,
+    })),
+    novo: "",
+  }));
+  const [motivosDeGanho, setMotivosDeGanho] = useState<MotivosEmEdicao>(() => ({
+    itens: readWonReasons(pipeline.settings).map((label) => ({ label })),
+    novo: "",
+  }));
   /**
    * AS CATEGORIAS DO FUNIL (#4437) — a lista que esta tela edita.
    *
@@ -1182,23 +1158,13 @@ function PipelineEditor({
       toast.error(lista.error.issues[0]?.message ?? t("Campo inválido."));
       return;
     }
-    const reasons = reasonsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    // #1537: motivo com categoria vira `{ label, categoria }`; sem categoria
-    // continua string pura — formato que todo funil já tem e que o trigger
-    // aceita igual.
-    //
-    // #4437: o mapa é lido pelo rótulo ATUAL porque quem edita a caixa já
-    // carregou a categoria de um motivo renomeado para o nome novo
-    // (`categoriasQueSobrevivemAoTexto`, no onChange da caixa). Ler por texto
-    // sem essa passada era exatamente o defeito que a issue descreve: mudou o
-    // rótulo, a chave não bate, e a categoria se perde no save.
-    const motivosComCategoria = reasons.map((rotulo) => {
-      const categoria = categorias[rotulo];
-      return categoria ? { label: rotulo, categoria } : rotulo;
-    });
+    // As linhas mais o que ficou digitado em "novo motivo" (`motivosParaSalvar`).
+    const perda = motivosParaSalvar(motivosDePerda);
+    const ganho = motivosParaSalvar(motivosDeGanho);
+    if (perda.length > MAX_MOTIVOS_DO_FUNIL || ganho.length > MAX_MOTIVOS_DO_FUNIL) {
+      toast.error(t("Limite de 50 motivos atingido."));
+      return;
+    }
 
     // #4437 — a lista de categorias só vai no patch quando MUDOU. Um funil que
     // ninguém tocou aqui continua sem a chave, e sem a chave vale a fábrica mais
@@ -1209,11 +1175,6 @@ function PipelineEditor({
     const categoriasMudaram =
       categoriasIniciais.length !== categoriasDoFunil.length ||
       categoriasIniciais.some((categoria, i) => categoria !== categoriasDoFunil[i]);
-
-    const wonReasons = wonReasonsText
-      .split(",")
-      .map((s2) => s2.trim())
-      .filter((s2) => s2.length > 0);
 
     // #2995 — o recorte de encerrados antigos do quadro: os dias vêm de um
     // campo de texto, e um número fora da faixa faria o schema recusar o save
@@ -1279,9 +1240,10 @@ function PipelineEditor({
     const patch: PipelineConfigPatch = {
       vocabulary: { lead, deal, won, lost },
       fields: ok,
-      lost_reasons: motivosComCategoria,
+      // #1537: sem categoria continua texto puro, o formato que todo funil já tem.
+      lost_reasons: perda.map(({ label, categoria }) => (categoria ? { label, categoria } : label)),
       ...(categoriasMudaram ? { lost_reason_categories: categoriasDoFunil } : {}),
-      won_reasons: wonReasons,
+      won_reasons: ganho.map((m) => m.label),
       won_reason_required: wonRequired,
       comanda_no_ganho: comandaNoGanho,
       reabertura: retomaComoNovo ? "novo_negocio" : "mesmo_registro",
@@ -1319,6 +1281,9 @@ function PipelineEditor({
       // card depois de removido.
       ...(atalhos.length > 0 || atalhosIniciais.length > 0 ? { atalhos } : {}),
     };
+    // A tela passa a mostrar exatamente o que foi mandado gravar.
+    setMotivosDePerda({ itens: perda, novo: "" });
+    setMotivosDeGanho({ itens: ganho, novo: "" });
     startTransition(async () => {
       const r = await updatePipelineConfig(pipeline.id, patch);
       if (r.ok) toast.success(`${pipeline.name} ${t("atualizado.")}`);
@@ -1327,38 +1292,11 @@ function PipelineEditor({
     });
   }
 
-
-  const motivosDaCaixa = reasonsText
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-  /**
-   * EDITAR A CAIXA CARREGA A CATEGORIA JUNTO (#4437).
-   *
-   * O mapa de categorias é indexado pelo TEXTO do motivo, porque é assim que o
-   * banco guarda o vínculo (`lost_reasons: [{ label, categoria }]`, e o trigger
-   * compara o rótulo por igualdade exata). Sem esta passada, renomear "Possível
-   * fraude" na caixa deixava a categoria "Risco" apontando para um rótulo que
-   * não existia mais, e o save devolvia o motivo sem categoria — o defeito que a
-   * issue relata. A régua do rename mora em `categoriasQueSobrevivemAoTexto`
-   * (função pura, testada): aqui só se liga a caixa a ela.
-   */
-  const aoEditarMotivosDePerda = (novo: string) => {
-    setCategorias((atual) =>
-      categoriasQueSobrevivemAoTexto(
-        rotulosDaCaixaDeMotivos(reasonsText),
-        rotulosDaCaixaDeMotivos(novo),
-        atual,
-      ),
-    );
-    setReasonsText(novo);
-  };
-
   // Quantos motivos usam cada categoria — a consequência de esconder, à vista
   // antes do clique (`_categorias-de-perda`). Lista pequena (teto de 50 motivos).
   const usoDasCategorias: Record<string, number> = {};
-  for (const categoria of Object.values(categorias)) {
+  for (const { categoria } of motivosDePerda.itens) {
+    if (!categoria) continue;
     usoDasCategorias[categoria] = (usoDasCategorias[categoria] ?? 0) + 1;
   }
 
@@ -1422,90 +1360,29 @@ function PipelineEditor({
           // Renomear a categoria carrega os motivos: sem isto o `categoria`
           // gravado apontaria para um nome que não existe mais na lista, e o
           // relatório agruparia num rótulo que ninguém consegue mais escolher.
-          setCategorias((atual) =>
-            Object.fromEntries(
-              Object.entries(atual).map(([motivo, categoria]) => [
-                motivo,
-                categoria === de ? para : categoria,
-              ]),
-            ),
-          )
+          setMotivosDePerda((atual) => ({
+            ...atual,
+            itens: atual.itens.map((m) => (m.categoria === de ? { ...m, categoria: para } : m)),
+          }))
         }
       />
 
-      <div className="space-y-1">
-        <Label className="text-xs" htmlFor={idMotivosDePerda}>
-          {t("Motivos de perda (separados por vírgula)")}
-        </Label>
-        <Input
-          id={idMotivosDePerda}
-          aria-label={t("Motivos de perda")}
-          value={reasonsText}
-          onChange={(e) => aoEditarMotivosDePerda(e.target.value)}
-        />
-        {/*
-          #1537 — a categoria de CADA motivo, não um campo só: é ela que o
-          relatório "Perdas" e o filtro do quadro agrupam. Só aparece para
-          motivo já escrito na caixa de cima: a lista continua sendo texto e a
-          ordem continua sendo a do texto; o que muda é que cada item ganhou
-          um campo. `__sem__` porque o Select recusa value="".
-
-          #4437 — as opções são as categorias DESTE funil (`categoriasDoFunil`),
-          não a lista fixa do produto somada à categoria atual. A categoria
-          atual continua entrando à parte para o caso em que ela foi escondida:
-          o motivo que já a usa não pode abrir o menu com um valor que não está
-          entre as opções (o Select cairia em branco e o próximo save apagaria
-          o vínculo).
-        */}
-        {motivosDaCaixa.map((motivo) => {
-          const opcoes = [
-            ...new Set([
-              ...categoriasDoFunil,
-              ...(categorias[motivo] ? [categorias[motivo]] : []),
-            ]),
-          ];
-          return (
-            <div key={motivo} className="flex items-center gap-2">
-              <span className="w-56 truncate text-xs text-muted-foreground">{motivo}</span>
-              <Select
-                value={categorias[motivo] ?? "__sem__"}
-                onValueChange={(valor) =>
-                  setCategorias((atual) => {
-                    const proximo = { ...atual };
-                    if (valor === "__sem__") delete proximo[motivo];
-                    else proximo[motivo] = valor;
-                    return proximo;
-                  })
-                }
-              >
-                <SelectTrigger
-                  className="h-8 w-56 text-xs"
-                  aria-label={`${t("Categoria do motivo")} ${motivo}`}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__sem__">{t("Sem categoria")}</SelectItem>
-                  {opcoes.map((categoria) => (
-                    <SelectItem key={categoria} value={categoria}>
-                      {categoria}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          );
-        })}
-      </div>
+      <ListaDeMotivos
+        id={idMotivosDePerda}
+        titulo={t("Motivos de perda")}
+        rotuloDoBotao={t("Acrescentar motivo de perda")}
+        motivos={motivosDePerda}
+        categorias={categoriasDoFunil}
+        aoMudar={setMotivosDePerda}
+      />
 
       <div className="space-y-1">
-        <Label className="text-xs" htmlFor={idMotivosDeGanho}>
-          {t("Motivos de ganho (separados por vírgula)")}
-        </Label>
-        <Input
+        <ListaDeMotivos
           id={idMotivosDeGanho}
-          value={wonReasonsText}
-          onChange={(e) => setWonReasonsText(e.target.value)}
+          titulo={t("Motivos de ganho")}
+          rotuloDoBotao={t("Acrescentar motivo de ganho")}
+          motivos={motivosDeGanho}
+          aoMudar={setMotivosDeGanho}
         />
         <p className="text-xs text-muted-foreground">
           {t(

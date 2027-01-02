@@ -797,7 +797,7 @@
         {
           "id": "p2",
           "titulo": "Escrever os motivos",
-          "texto": "Motivo de perda é a resposta para \"por que este negócio não fechou?\". Sem nada cadastrado, a janela \"Marcar como perdido\" mostra uma lista pronta, com motivos de loja como \"Produto indisponível\". Em \"Motivos de perda (separados por vírgula)\", escreva os motivos da sua clínica, separados por vírgula. Para cada motivo escrito aparece uma linha com o seletor de categoria.",
+          "texto": "Motivo de perda é a resposta para \"por que este negócio não fechou?\". Sem nada cadastrado, a janela \"Marcar como perdido\" mostra uma lista pronta, com motivos de loja como \"Produto indisponível\". Em \"Motivos de perda\", escreva um motivo da sua clínica em \"Novo motivo\" e clique em \"Acrescentar\". Cada motivo vira uma linha: ali você corrige o nome, escolhe a categoria ou remove o motivo na lixeira.",
           "dica": "Os quatro campos do alto (\"Lead\", \"Deal\", \"Won\" e \"Lost\") guardam como este funil chama o cliente, o negócio, o ganho e a perda.",
           "antes": [
             {
@@ -815,22 +815,71 @@
             {
               "acao": "fill",
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.space-y-1:has(> label:text-is('Motivos de perda (separados por vírgula)')) > input"
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
               },
-              "valor": "Achou caro, Horário não encaixou, Mudou de bairro, Preferiu outro estúdio"
+              "valor": "Achou caro"
+            },
+            {
+              "acao": "press",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "tecla": "Enter"
+            },
+            {
+              "acao": "fill",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "valor": "Horário não encaixou"
+            },
+            {
+              "acao": "press",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "tecla": "Enter"
+            },
+            {
+              "acao": "fill",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "valor": "Mudou de bairro"
+            },
+            {
+              "acao": "press",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "tecla": "Enter"
+            },
+            {
+              "acao": "fill",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "valor": "Preferiu outro estúdio"
+            },
+            {
+              "acao": "press",
+              "alvo": {
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
+              },
+              "tecla": "Enter"
             }
           ],
           "destaques": [
             {
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.space-y-1:has(> label:text-is('Motivos de perda (separados por vírgula)')) > input"
+                "css": "#funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda"
               },
-              "rotulo": "Os motivos, com vírgula",
+              "rotulo": "Escreva o motivo aqui",
               "tipo": "caixa"
             },
             {
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.flex.items-center.gap-2:has(> span:text-is('Achou caro')) button[role=combobox]"
+                "css": "[data-testid='funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda'] button[role=combobox][aria-label$='Achou caro']"
               },
               "rotulo": "Categoria de cada um",
               "tipo": "numero"
@@ -846,7 +895,7 @@
             {
               "acao": "click",
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.flex.items-center.gap-2:has(> span:text-is('Achou caro')) button[role=combobox]"
+                "css": "[data-testid='funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda'] button[role=combobox][aria-label$='Achou caro']"
               }
             },
             {
@@ -860,7 +909,7 @@
             {
               "acao": "click",
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.flex.items-center.gap-2:has(> span:text-is('Preferiu outro estúdio')) button[role=combobox]"
+                "css": "[data-testid='funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda'] button[role=combobox][aria-label$='Preferiu outro estúdio']"
               }
             },
             {
@@ -886,14 +935,14 @@
           "destaques": [
             {
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.flex.items-center.gap-2:has(> span:text-is('Achou caro')) button[role=combobox]"
+                "css": "[data-testid='funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda'] button[role=combobox][aria-label$='Achou caro']"
               },
               "rotulo": "Nós",
               "tipo": "numero"
             },
             {
               "alvo": {
-                "css": "[data-testid='editor-d1110000-0000-4000-8000-000000000001'] div.flex.items-center.gap-2:has(> span:text-is('Preferiu outro estúdio')) button[role=combobox]"
+                "css": "[data-testid='funil-d1110000-0000-4000-8000-000000000001-motivos-de-perda'] button[role=combobox][aria-label$='Preferiu outro estúdio']"
               },
               "rotulo": "Concorrência",
               "tipo": "numero"

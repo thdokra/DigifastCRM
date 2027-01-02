@@ -888,6 +888,7 @@ jobs:
         lote-no-quadro-do-funil.spec.ts
         quadro-do-funil-colunas.spec.ts
         motivos-de-perda-do-funil.spec.ts
+        motivos-um-por-linha.spec.ts
         importar-leads-planilha.spec.ts
         relatorio-de-atividades.spec.ts
         canal-mudo-avisa-na-central.spec.ts
