@@ -5294,3 +5294,17 @@ Não medido: a conversa com o agente de IA (sem chave de modelo no ambiente) e l
 - `evidence/loja-woocommerce-pela-chave/1-opcao-mysql.png`
 - `evidence/loja-woocommerce-pela-chave/2-opcao-chave.png`
 - `evidence/loja-woocommerce-pela-chave/3-ligada.png`
+
+## O CEP preenche o endereço da empresa (#7677)
+
+Provado em build de produção, banco novo do `baseline.sql`, módulo Empresas ligado e BrasilAPI real
+(`tests/e2e/cep-preenche-empresa.spec.ts`, fora do CI por depender de serviço de terceiro):
+
+- Em Nova empresa, sair do CEP preenche rua, bairro, cidade e UF, o número digitado antes fica, e a empresa é gravada assim.
+- Em Editar empresa, CEP inexistente só avisa e mantém o endereço; um CEP novo troca o endereço e é gravado.
+
+Não medido pela tela: a ficha do paciente da Amigo (exige conta Amigo).
+
+- `evidence/cep-preenche-empresa/01-nova-empresa.png`
+- `evidence/cep-preenche-empresa/02-editar-cep-inexistente-celular.png`
+- `evidence/cep-preenche-empresa/03-editar-empresa.png`

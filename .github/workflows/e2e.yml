@@ -1796,12 +1796,16 @@ jobs:
       # `.env.e2e` de todas as partes tiraria das outras specs o estado "sem chave
       # de IA", que é o de uma instalação nova. O que o CI prova são a regra e as
       # portas, no `verify`. Sem a variável, ela pula; o cabeçalho tem a receita.
+      # `cep-preenche-empresa` (#7677) consulta a BrasilAPI de verdade: serviço de
+      # terceiro fora do ar deixaria o CI vermelho sem defeito nosso. As regras estão
+      # em `app/app/companies/_client.test.tsx` e `app/app/companies/[id]/_cep.test.tsx`.
       FORA_DO_CI: >-
         cadastro-sem-confirmacao-de-email.spec.ts
         aviso-de-caso-chega-no-whatsapp.spec.ts
         jev-chave-real.spec.ts
         modelos-do-parceiro-editar-apagar.spec.ts
         cobranca-stripe-teste.spec.ts
+        cep-preenche-empresa.spec.ts
         recados-canal-ativo.spec.ts
         modelos-do-plano.spec.ts
     steps:
