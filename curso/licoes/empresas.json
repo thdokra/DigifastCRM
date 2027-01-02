@@ -190,7 +190,7 @@
           "id": "p2",
           "titulo": "Preencher os nomes",
           "texto": "Basta um campo: a razão social, o nome fantasia ou o CNPJ. Aqui a farmácia entra só com os nomes. Quando você tem o CNPJ, digite e clique em \"Consultar CNPJ\": os dados públicos da Receita preenchem o formulário, e nada é gravado até você clicar em \"Criar\". Se o CNPJ já está cadastrado, a tela avisa antes.",
-          "dica": "Consultar o CNPJ manda o número para a BrasilAPI, um serviço público na internet. Ao criar uma empresa com CNPJ, essa consulta também roda sozinha.",
+          "dica": "Consultar o CNPJ manda o número para a BrasilAPI, um serviço público na internet. Ao criar uma empresa com CNPJ, essa consulta também roda sozinha. Sem CNPJ, digite o CEP e saia do campo: a rua, o bairro, a cidade e a UF se preenchem.",
           "antes": [
             { "acao": "click", "alvo": { "role": "button", "nome": "Nova empresa", "exato": true } },
             { "acao": "aguardar", "alvo": { "role": "dialog" } },

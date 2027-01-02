@@ -1,15 +1,10 @@
 "use client";
-import { useRef } from "react";
-
 import { useT } from "@/hooks/i18n/useT";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { usePreenchimentoPorCep } from "@/hooks/contacts/usePreenchimentoPorCep";
-import {
-  enderecoDoCep,
-  type CampoDoEndereco,
-  type EnderecoDoContato,
-} from "@/lib/contacts/endereco-por-cep";
+import { AvisoDoCep } from "@/components/contacts/AvisoDoCep";
+import { useCampoDeCep } from "@/hooks/contacts/useCampoDeCep";
+import type { CampoDoEndereco, EnderecoDoContato } from "@/lib/contacts/endereco-por-cep";
 import {
   camposDoFormularioDeContato,
   perfilDoPais,
@@ -65,13 +60,8 @@ interface Props {
  * botão de salvar nem valida o campo. O produto atende fora do Brasil e a
  * coluna é texto livre — CEP é erro de preenchimento, não de cadastro.
  *
- * ─── Só o CEP que MUDOU consulta ───────────────────────────────────────────
- *
- * A resposta sobrescreve logradouro, bairro, cidade e UF. Na ficha, só passar
- * pelo campo (clicar e Tab) consultava o CEP já gravado e trocava o que alguém
- * digitou à mão, marcando o formulário como alterado. Sair com o mesmo valor com
- * que se entrou não faz nada — nem depois de falha: "preencha à mão" é o que a
- * tela acabou de pedir, e uma nova consulta apagaria esse preenchimento.
+ * Quando consulta e quando não: `hooks/contacts/useCampoDeCep.ts`, o mesmo campo
+ * de Empresas e do paciente da Amigo.
  */
 export function CamposDeEndereco({
   idPrefix,
@@ -82,35 +72,16 @@ export function CamposDeEndereco({
   disabled = false,
 }: Props) {
   const t = useT();
-  const { estado, buscar, cancelar } = usePreenchimentoPorCep();
-  const cepAoEntrar = useRef("");
   const { usaCep, usaUf } = camposDoFormularioDeContato(perfil ?? perfilDoPais(null));
-
-  async function aoSairDoCep(): Promise<void> {
-    if (!usaCep || !consultarCep || valores.zip_code === cepAoEntrar.current) return;
-    // Sem nada digitado não há o que consultar nem o que avisar: só quem digitou
-    // um CEP incompleto recebe a dica.
-    if (!valores.zip_code.trim()) return;
-    const resposta = await buscar(valores.zip_code);
-    if (!resposta) return;
-    for (const [campo, valor] of Object.entries(enderecoDoCep(resposta))) {
-      onCampo(campo as CampoDoEndereco, valor);
-    }
-  }
-
-  const aviso =
-    estado === "buscando"
-      ? t("Buscando o CEP…")
-      : estado === "invalido"
-        ? t("CEP deve ter 8 dígitos.")
-        : estado === "nao_encontrado"
-          ? t("CEP não encontrado.")
-          : estado === "falhou"
-            ? t("Não foi possível consultar o CEP agora. Preencha o endereço à mão.")
-            : estado === "preenchido"
-              ? t("Endereço preenchido pelo CEP.")
-              : null;
-  const avisoEhErro = estado === "nao_encontrado" || estado === "falhou";
+  const { estado, cancelar, aoEntrarESair } = useCampoDeCep({
+    valor: valores.zip_code,
+    consultar: usaCep && consultarCep,
+    aoEncontrar: (endereco) => {
+      for (const [campo, valor] of Object.entries(endereco)) {
+        onCampo(campo as CampoDoEndereco, valor);
+      }
+    },
+  });
 
   return (
     <div className="space-y-2">
@@ -128,10 +99,7 @@ export function CamposDeEndereco({
                 cancelar();
                 onCampo("zip_code", e.target.value);
               }}
-              onFocus={() => {
-                cepAoEntrar.current = valores.zip_code;
-              }}
-              onBlur={() => void aoSairDoCep()}
+              {...aoEntrarESair}
             />
           </div>
         )}
@@ -195,14 +163,7 @@ export function CamposDeEndereco({
           />
         </div>
       </div>
-      {usaCep && aviso && (
-        <p
-          role={avisoEhErro ? "alert" : "status"}
-          className={avisoEhErro ? "text-sm text-error-fg" : "text-sm text-text-muted"}
-        >
-          {aviso}
-        </p>
-      )}
+      {usaCep && <AvisoDoCep estado={estado} />}
     </div>
   );
 }

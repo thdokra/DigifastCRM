@@ -156,3 +156,80 @@ describe("rótulos do diálogo Nova empresa", () => {
     expect(campos.size).toBe(rotulos.length);
   });
 });
+
+/** O CEP preenche o endereço (#7677) — a mesma consulta do contato (#3494). */
+describe("CEP em Nova empresa", () => {
+  const PAULISTA = Response.json.bind(null, {
+    data: { cep: "01310-100", street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" },
+  });
+
+  async function abrir(cep: () => Promise<Response>, cnpj?: () => Promise<Response>) {
+    const consultas: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: string) => {
+      const url = String(input);
+      if (url.includes("/contacts/cep?")) {
+        consultas.push(url);
+        return cep();
+      }
+      if (cnpj && url.includes("/companies/lookup?")) return cnpj();
+      return Promise.resolve(Response.json({ data: [], meta: { total: 0 } }));
+    }));
+    const user = userEvent.setup();
+    render(<CompaniesListClient />);
+    await user.click(screen.getByRole("button", { name: "Nova empresa" }));
+    return { user, consultas };
+  }
+
+  it("sair do CEP preenche rua, bairro, cidade e UF, e não toca número nem complemento", async () => {
+    const { user, consultas } = await abrir(async () => PAULISTA());
+    await user.type(screen.getByLabelText("Número"), "1578");
+    await user.type(screen.getByLabelText("Complemento"), "sala 2");
+    await user.type(screen.getByLabelText("CEP"), "01310100");
+    await user.tab();
+
+    expect(await screen.findByText("Endereço preenchido pelo CEP.")).toBeInTheDocument();
+    expect(consultas).toHaveLength(1);
+    for (const [rotulo, valor] of [
+      ["CEP", "01310-100"],
+      ["Rua", "Avenida Paulista"],
+      ["Número", "1578"],
+      ["Complemento", "sala 2"],
+      ["Bairro", "Bela Vista"],
+      ["Cidade", "São Paulo"],
+      ["UF", "SP"],
+    ] as const) {
+      expect(screen.getByLabelText(rotulo)).toHaveValue(valor);
+    }
+  });
+
+  it("consultar o CNPJ descarta o CEP pendente: fica o endereço do CNPJ", async () => {
+    const pendente = Promise.withResolvers<Response>();
+    const { user } = await abrir(
+      () => pendente.promise,
+      async () =>
+        Response.json({
+          data: { cnpj: "11222333000181", fields: { street: "Rua da Matriz", zip_code: "80000-000" } },
+        }),
+    );
+    await user.type(screen.getByLabelText("CNPJ"), "11222333000181");
+    await user.type(screen.getByLabelText("CEP"), "01310100");
+    await user.click(screen.getByRole("button", { name: "Consultar CNPJ" }));
+    expect(await screen.findByDisplayValue("Rua da Matriz")).toBeInTheDocument();
+    await act(async () => pendente.resolve(PAULISTA()));
+
+    expect(screen.getByLabelText("Rua")).toHaveValue("Rua da Matriz");
+    expect(screen.getByLabelText("CEP")).toHaveValue("80000-000");
+  });
+
+  it("o CEP que responde depois de fechar não cai na próxima empresa", async () => {
+    const pendente = Promise.withResolvers<Response>();
+    const { user } = await abrir(() => pendente.promise);
+    await user.type(screen.getByLabelText("CEP"), "01310100");
+    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await act(async () => pendente.resolve(PAULISTA()));
+    await user.click(screen.getByRole("button", { name: "Nova empresa" }));
+
+    expect(screen.getByLabelText("Rua")).toHaveValue("");
+  });
+});

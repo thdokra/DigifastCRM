@@ -4,6 +4,10 @@ import { useCallback, useRef, useState } from "react";
 import { apiClient } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AvisoDoCep } from "@/components/contacts/AvisoDoCep";
+import { usePaisDaOrgAtiva } from "@/hooks/auth/AuthProvider";
+import { useCampoDeCep } from "@/hooks/contacts/useCampoDeCep";
+import { PAIS_PADRAO, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { amigoRequest, errorText, read } from "./_api";
 import { useAmigoMutation, useLoad } from "./_hooks";
 import { PatientPicker } from "./_patient-picker";
@@ -481,7 +485,21 @@ function PatientForm({
   const insurances = useLoad(insurancesLoader);
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const cep = useCampoDeCep({
+    valor: values.address_cep ?? "",
+    consultar: perfilDoPais(usePaisDaOrgAtiva()).codigo === PAIS_PADRAO,
+    aoEncontrar: ({ zip_code, street, district, city, state }) =>
+      setValues((current) => ({
+        ...current,
+        ...(zip_code ? { address_cep: zip_code } : {}),
+        ...(street ? { address_address: street } : {}),
+        ...(district ? { address_district: district } : {}),
+        ...(city ? { address_city: city } : {}),
+        ...(state ? { address_state: state } : {}),
+      })),
+  });
   const save = async () => {
+    cep.cancelar();
     const input = Object.fromEntries(
       Object.entries(values)
         .filter(
@@ -537,14 +555,22 @@ function PatientForm({
           onChange={(e) => set("insurance_id", e.target.value)}
         />
         {patientFields.map(([key, type]) => (
-          <Field key={key} label={rotulos[key]}>
-            <Input
-              type={type}
-              maxLength={key === "civil_status" ? 25 : key === "email" ? 320 : 500}
-              value={values[key]}
-              onChange={(e) => set(key, e.target.value)}
-            />
-          </Field>
+          <div key={key} className="min-w-0 space-y-1">
+            <Field label={rotulos[key]}>
+              <Input
+                type={type}
+                maxLength={key === "civil_status" ? 25 : key === "email" ? 320 : 500}
+                value={values[key]}
+                onChange={(e) => {
+                  if (key === "address_cep") cep.cancelar();
+                  set(key, e.target.value);
+                }}
+                {...(key === "address_cep" ? cep.aoEntrarESair : {})}
+              />
+            </Field>
+            {/* Fora do Field: ele é um <label>, e o aviso viraria parte do nome do campo. */}
+            {key === "address_cep" ? <AvisoDoCep estado={cep.estado} /> : null}
+          </div>
         ))}
       </fieldset>
       <p className="text-xs text-muted-foreground">

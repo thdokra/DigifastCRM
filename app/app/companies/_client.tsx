@@ -29,7 +29,10 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { CampoTipoDeEmpresa } from "@/components/crm-b2b/CampoTipoDeEmpresa";
 import { usePaisDaOrgAtiva } from "@/hooks/auth/AuthProvider";
+import { AvisoDoCep } from "@/components/contacts/AvisoDoCep";
+import { useCampoDeCep } from "@/hooks/contacts/useCampoDeCep";
 import {
+  PAIS_PADRAO,
   perfilDoPais,
   rotuloDoTipoGravado,
   type TipoDeEmpresa,
@@ -51,7 +54,8 @@ interface CompanyRow {
 export function CompaniesListClient() {
   const t = useT();
   // Presente só onde o número da empresa não é CNPJ (Ucrânia).
-  const empresaDoPais = perfilDoPais(usePaisDaOrgAtiva()).empresa;
+  const perfil = perfilDoPais(usePaisDaOrgAtiva());
+  const empresaDoPais = perfil.empresa;
   const registro = empresaDoPais.registro;
   const [tipo, setTipo] = useState<TipoDeEmpresa>("legal_entity");
   const router = useRouter();
@@ -77,6 +81,17 @@ export function CompaniesListClient() {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [zipCode, setZipCode] = useState("");
+  const cep = useCampoDeCep({
+    valor: zipCode,
+    consultar: perfil.codigo === PAIS_PADRAO,
+    aoEncontrar: (endereco) => {
+      if (endereco.zip_code) setZipCode(endereco.zip_code);
+      if (endereco.street) setStreet(endereco.street);
+      if (endereco.district) setDistrict(endereco.district);
+      if (endereco.city) setCity(endereco.city);
+      if (endereco.state) setState(endereco.state);
+    },
+  });
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
@@ -186,6 +201,8 @@ export function CompaniesListClient() {
       }
       setLegalName((atual) => (f.legal_name as string) || atual);
       setTradeName((atual) => (f.trade_name as string) || atual);
+      // O endereço agora é o do CNPJ: um CEP ainda em consulta não pode trocá-lo.
+      cep.cancelar();
       setStreet((f.street as string) || "");
       setNumber((f.number as string) || "");
       setComplement((f.complement as string) || "");
@@ -212,6 +229,7 @@ export function CompaniesListClient() {
   }
 
   async function create() {
+    cep.cancelar();
     setSaving(true);
     setError(null);
     const res = await fetch("/api/v1/companies", {
@@ -282,7 +300,10 @@ export function CompaniesListClient() {
       if (!salvandoPessoa) irParaEmpresa();
       return;
     }
-    if (!aberto) cancelarConsulta();
+    if (!aberto) {
+      cancelarConsulta();
+      cep.cancelar();
+    }
     setCreateOpen(aberto);
     if (aberto) {
       setError(null);
@@ -509,6 +530,21 @@ export function CompaniesListClient() {
                 />
               </div>
             </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="nova-empresa-cep">{registro ? t(registro.rotuloCodigoPostal) : "CEP"}</Label>
+              <Input
+                id="nova-empresa-cep"
+                className="sm:max-w-40"
+                value={zipCode}
+                maxLength={16}
+                onChange={(e) => {
+                  cep.cancelar();
+                  setZipCode(e.target.value);
+                }}
+                {...cep.aoEntrarESair}
+              />
+              <AvisoDoCep estado={cep.estado} />
+            </div>
             <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
               <div className="grid gap-1.5">
                 <Label htmlFor="nova-empresa-rua">{t("Rua")}</Label>
@@ -549,7 +585,7 @@ export function CompaniesListClient() {
                 />
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_5rem_9rem]">
+            <div className="grid gap-3 sm:grid-cols-[1fr_5rem]">
               <div className="grid gap-1.5">
                 <Label htmlFor="nova-empresa-cidade">{t("Cidade")}</Label>
                 <Input
@@ -570,15 +606,6 @@ export function CompaniesListClient() {
                   />
                 </div>
               )}
-              <div className="grid gap-1.5">
-                <Label htmlFor="nova-empresa-cep">{registro ? t(registro.rotuloCodigoPostal) : "CEP"}</Label>
-                <Input
-                  id="nova-empresa-cep"
-                  value={zipCode}
-                  maxLength={16}
-                  onChange={(e) => setZipCode(e.target.value)}
-                />
-              </div>
             </div>
             {aviso ? (
               <p

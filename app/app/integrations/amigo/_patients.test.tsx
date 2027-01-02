@@ -120,3 +120,42 @@ it("editar nome não reenvia CPF telefone ou email mascarados", async () => {
   )!;
   expect(JSON.parse(String(call[1]?.body)).input).toEqual({ patientId: 12, name: "Ana Maria" });
 });
+it("o CEP preenche o endereço do paciente e só o que mudou vai para o Amigo (#7677)", async () => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).includes("/contacts/cep?"))
+      return Response.json({
+        data: { cep: "01310-100", street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" },
+      });
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    const ana = { id: 12, name: "Ana", address_number: "10" };
+    const data = body.operation === "patient_search" ? [ana] : body.operation ? ana : [];
+    return Response.json({ data: { data } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<AmigoPatients config={config} contact={null} canManage />);
+  fireEvent.change(screen.getByLabelText("CPF ou telefone"), { target: { value: "81999999999" } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar paciente" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar Ana" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Editar paciente" }));
+  const cep = screen.getByLabelText("CEP");
+  fireEvent.focus(cep);
+  fireEvent.change(cep, { target: { value: "01310100" } });
+  fireEvent.blur(cep);
+  await waitFor(() => expect(screen.getByLabelText("Bairro")).toHaveValue("Bela Vista"));
+  expect(screen.getByLabelText("CEP")).toBe(cep);
+  fireEvent.click(screen.getByRole("button", { name: "Salvar paciente" }));
+  const update = () =>
+    fetchMock.mock.calls
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")))
+      .find((corpo) => corpo.operation === "patient_update");
+  await waitFor(() => expect(update()).toBeTruthy());
+  expect(update().input).toEqual({
+    patientId: 12,
+    name: "Ana",
+    address_cep: "01310-100",
+    address_address: "Avenida Paulista",
+    address_district: "Bela Vista",
+    address_city: "São Paulo",
+    address_state: "SP",
+  });
+});

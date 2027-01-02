@@ -22,7 +22,10 @@ import { EditarVinculo, type VinculoEmEdicao } from "@/components/crm-b2b/Editar
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { CampoTipoDeEmpresa } from "@/components/crm-b2b/CampoTipoDeEmpresa";
+import { AvisoDoCep } from "@/components/contacts/AvisoDoCep";
+import { useCampoDeCep } from "@/hooks/contacts/useCampoDeCep";
 import {
+  PAIS_PADRAO,
   perfilDoPais,
   rotuloDoTipoGravado,
   tipoDeEmpresa,
@@ -87,7 +90,8 @@ export function CompanyDetailClient({ id }: Props) {
   const router = useRouter();
   const { user, activeOrg } = useAuth();
   // Presente só onde o número da empresa não é CNPJ (Ucrânia).
-  const empresaDoPais = perfilDoPais(activeOrg?.country).empresa;
+  const perfil = perfilDoPais(activeOrg?.country);
+  const empresaDoPais = perfil.empresa;
   const registro = empresaDoPais.registro;
   const [tipo, setTipo] = useState<TipoDeEmpresa | null>(null);
   const [data, setData] = useState<{
@@ -99,6 +103,11 @@ export function CompanyDetailClient({ id }: Props) {
   const [enriching, setEnriching] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState<Formulario>(formularioVazio);
+  const cep = useCampoDeCep({
+    valor: form.zip_code,
+    consultar: perfil.codigo === PAIS_PADRAO,
+    aoEncontrar: (endereco) => setForm((atual) => ({ ...atual, ...endereco })),
+  });
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -129,6 +138,7 @@ export function CompanyDetailClient({ id }: Props) {
 
   function abrirEdicao() {
     if (!data) return;
+    cep.cancelar();
     setForm(formularioDaEmpresa(data.company));
     setTipo(tipoDeEmpresa(data.company.legal_nature));
     setEditError(null);
@@ -136,6 +146,7 @@ export function CompanyDetailClient({ id }: Props) {
   }
 
   async function salvar() {
+    cep.cancelar();
     setSaving(true);
     setEditError(null);
     // `""` não passa pelo schema (`min(1)`): o valor vazio vira null, que o
@@ -604,18 +615,35 @@ export function CompanyDetailClient({ id }: Props) {
                 />
               </div>
             </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="empresa-cep">{registro ? t(registro.rotuloCodigoPostal) : "CEP"}</Label>
+              <Input
+                id="empresa-cep"
+                className="sm:max-w-40"
+                value={form.zip_code}
+                maxLength={16}
+                onChange={(e) => {
+                  cep.cancelar();
+                  setForm({ ...form, zip_code: e.target.value });
+                }}
+                {...cep.aoEntrarESair}
+              />
+              <AvisoDoCep estado={cep.estado} />
+            </div>
             <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
               <div className="grid gap-1.5">
-                <Label>{t("Rua")}</Label>
+                <Label htmlFor="empresa-rua">{t("Rua")}</Label>
                 <Input
+                  id="empresa-rua"
                   value={form.street}
                   maxLength={300}
                   onChange={(e) => setForm({ ...form, street: e.target.value })}
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>{t("Número")}</Label>
+                <Label htmlFor="empresa-numero">{t("Número")}</Label>
                 <Input
+                  id="empresa-numero"
                   value={form.number}
                   maxLength={40}
                   onChange={(e) => setForm({ ...form, number: e.target.value })}
@@ -624,26 +652,29 @@ export function CompanyDetailClient({ id }: Props) {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label>{t("Complemento")}</Label>
+                <Label htmlFor="empresa-complemento">{t("Complemento")}</Label>
                 <Input
+                  id="empresa-complemento"
                   value={form.complement}
                   maxLength={120}
                   onChange={(e) => setForm({ ...form, complement: e.target.value })}
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>{t("Bairro")}</Label>
+                <Label htmlFor="empresa-bairro">{t("Bairro")}</Label>
                 <Input
+                  id="empresa-bairro"
                   value={form.district}
                   maxLength={120}
                   onChange={(e) => setForm({ ...form, district: e.target.value })}
                 />
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_5rem_9rem]">
+            <div className="grid gap-3 sm:grid-cols-[1fr_5rem]">
               <div className="grid gap-1.5">
-                <Label>{t("Cidade")}</Label>
+                <Label htmlFor="empresa-cidade">{t("Cidade")}</Label>
                 <Input
+                  id="empresa-cidade"
                   value={form.city}
                   maxLength={120}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -651,22 +682,15 @@ export function CompanyDetailClient({ id }: Props) {
               </div>
               {registro ? null : (
                 <div className="grid gap-1.5">
-                  <Label>UF</Label>
+                  <Label htmlFor="empresa-uf">UF</Label>
                   <Input
+                    id="empresa-uf"
                     value={form.state}
                     maxLength={2}
                     onChange={(e) => setForm({ ...form, state: e.target.value })}
                   />
                 </div>
               )}
-              <div className="grid gap-1.5">
-                <Label>{registro ? t(registro.rotuloCodigoPostal) : "CEP"}</Label>
-                <Input
-                  value={form.zip_code}
-                  maxLength={16}
-                  onChange={(e) => setForm({ ...form, zip_code: e.target.value })}
-                />
-              </div>
             </div>
             {editError ? (
               <p className="text-sm text-destructive" role="alert">
