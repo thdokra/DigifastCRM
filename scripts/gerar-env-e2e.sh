@@ -187,6 +187,9 @@ PAGAMENTOS_API_BASE_URL_TESTE=http://127.0.0.1:3994
 # coincidência durou até a primeira divergência, que custou 8 specs em 401.
 INTERNAL_SECRET=e2e-placeholder-nao-e-segredo
 IMPERSONATE_COOKIE_SECRET=e2e-support-cookie-local-placeholder-32-chars
+# Liga POST /api/v1/tenants/provision (o formulário de teste grátis do site): sem
+# ele a rota responde 404. Quem o mede é teste-gratis-sem-cartao.spec.ts.
+TENANT_PROVISIONING_SECRET=e2e-placeholder-nao-e-segredo-32-caracteres
 # Sem ele (32 letras ou mais) as rotas do executor dos Trabalhadores de IA não
 # existem, e as specs \`trabalhadores-*\` param no primeiro aviso de vida.
 TRABALHADORES_SECRET=e2e-placeholder-dos-trabalhadores-nao-e-segredo

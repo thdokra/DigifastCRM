@@ -164,6 +164,7 @@ Aba **Planos**:
 | Máximo de pessoas | Vazio = sem limite |
 | Máximo de números conectados | Vazio = sem limite |
 | Teto de uso de IA por mês (US$) | O gasto com as duas chaves entra na soma do mês. Ao atingir o teto, só param as chamadas com a chave da instalação |
+| Teto de IA no teste grátis (US$) | Vazio = o teste usa o teto do plano. Preenchido, vale para quem está em teste **e ainda não assinou**; quem assina passa na hora para o teto do plano |
 
 - **Salvar plano** grava. Depois, no plano que quem se cadastra sozinho deve ganhar, clique em
   **Usar no cadastro** (o plano padrão).
@@ -269,6 +270,11 @@ O que saber:
   `navegador`). Com um webhook do Polar apontado para o seu site, você avisa a Meta do teste iniciado e
   da primeira cobrança, ligados ao anúncio certo. Sem esses parâmetros, nada da pessoa é guardado.
 
+## Teste grátis pelo seu site, sem cartão
+
+Um formulário do seu site pode criar a conta em teste, sem pedir cartão: veja
+[Teste grátis pelo seu site](teste-pelo-site.md).
+
 ## Testar e publicar
 
 1. Crie uma empresa de teste com outro e-mail seu e, em **Plano de cobrança**, escolha um plano.
@@ -315,9 +321,10 @@ Aba **Régua** › **Dias de tolerância** (de 5 a 30, padrão 7) › **Salvar r
 | Dia da tolerância, e pelo menos 48 h depois do aviso final | A empresa é suspensa |
 | Pagou | Volta a funcionar sozinha, na hora, sem disparar o que ficou parado |
 
-Também sai um aviso 3 dias antes do fim do teste grátis, e a empresa suspensa que continua
-devendo recebe um lembrete por semana. Teste grátis vencido sem pagamento entra na régua como
-atraso. Os avisos vão por e-mail, com a **marca da empresa-cliente**, para cada administrador
+Também sai um aviso 3 dias antes do fim do teste grátis. Desses 3 dias até o bloqueio, quem
+administra a empresa sem assinatura vê ainda um aviso que abre na tela uma vez por dia, com o botão
+**Ativar meu plano**. Teste grátis vencido sem pagamento entra na régua como atraso, e a empresa
+suspensa que continua devendo recebe um lembrete por semana. Os avisos vão por e-mail, com a **marca da empresa-cliente**, para cada administrador
 dela, aparecem na Central e numa faixa no topo do sistema. Quem não administra a empresa vê só
 um aviso para chamar quem administra.
 

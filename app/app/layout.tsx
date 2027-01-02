@@ -44,12 +44,13 @@ import { AtualizacaoAgendadaBanner } from "@/components/app/AtualizacaoAgendadaB
 import { AtualizacaoAgendadaModal } from "@/components/app/AtualizacaoAgendadaModal";
 import { SaldoDaIaBanner } from "@/components/app/SaldoDaIaBanner";
 import { FaixaDeVersaoNova } from "@/components/app/FaixaDeVersaoNova";
+import { AvisoDoFimDoTeste } from "@/components/cobranca/AvisoDoFimDoTeste";
 import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixaDeRecado } from "@/components/recados/FaixaDeRecado";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
+import { avisoDoTeste, faixaDaCobranca, type AvisoDoTeste, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
 import { FaixaDaGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
 import { faixaDaGuiaCabe, lerFaixaDaGuia, type FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
-import { faixaDaCobranca, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
 import { recadosNoCabecalho } from "@/lib/recados/painel";
 import { logger } from "@/lib/logger";
 import type { AtalhoDoMenu } from "@/lib/branding/atalhos-do-menu";
@@ -102,6 +103,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // EPIC-11: gate /app/* on org not being suspended (S-11.08).
   let conexoesCaidas: ConexaoCaida[] = [];
   let faixa: Faixa = null;
+  let fimDoTeste: AvisoDoTeste = null;
   // O que falta para a empresa recém-configurada atender. Só para quem pode agir
   // (admin), nunca em acompanhamento.
   let guiaDeInicio: FaixaDaGuia = null;
@@ -301,7 +303,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (modulos.includes("cobranca")) {
       const { data, error } = await admin
         .from("cobranca_assinaturas")
-        .select("estado, trial_ate, vencida_desde, cancela_no_fim, proximo_vencimento, link_de_pagamento, provedor")
+        .select("estado, trial_ate, vencida_desde, cancela_no_fim, proximo_vencimento, link_de_pagamento, provedor, assinaturas_vivas, periodo_pago_desde")
         .eq("organization_id", activeOrg.orgId)
         .maybeSingle();
       if (error) {
@@ -312,6 +314,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       } else {
         orgFuso = orgRow?.timezone ?? null;
         faixa = faixaDaCobranca(data, new Date(), roleAtLeast(activeOrg.role, "admin"));
+        fimDoTeste = avisoDoTeste(faixa, data);
       }
     }
 
@@ -515,6 +518,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* Sempre a ÚLTIMA: não disputa o topo com os avisos de cobrança e de conexão. */}
           <FaixaDeVersaoNova versaoCarregada={process.env.APP_VERSION ?? ""} />
         </FaixasDeCima>
+        {fimDoTeste !== null && !needsMfaGate && <AvisoDoFimDoTeste aviso={fimDoTeste} />}
         {/* Sempre montado: quem tem o cadastro obrigatório de MFA por fazer não
             recebe o modal (a faixa já avisa), e o modal TRAVA essa decisão no
             primeiro render — a revalidação da Server Action de cadastro vira
