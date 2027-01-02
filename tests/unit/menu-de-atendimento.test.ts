@@ -1231,6 +1231,69 @@ describe("os números fora do menu (`canais_sem_menu`)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// as frases da empresa
+// ---------------------------------------------------------------------------
+
+describe("as frases escritas pela empresa (`frases`)", () => {
+  const FRASES = {
+    repeticao: "Ops! Me diga só o número:",
+    encaminhamento: "Certo! Alguém da nossa equipe já continua com você.",
+    opcao_invalida: "Vou chamar alguém da equipe para te ajudar.",
+    falha: "Não consegui te passar agora. Pode tentar daqui a pouco?",
+  };
+  const ESPERANDO_ESCOLHA = {
+    [CHAVE_NO_METADATA]: { estado: "aguardando", atualizado_em: AGORA.toISOString(), repeticao: 0 },
+  };
+  const responder = async (texto: string, frases?: Record<string, string>, repeticao = 0) => {
+    const registro = db({
+      menu: { ...MENU, ...(frases && { frases }) },
+      metadata: { [CHAVE_NO_METADATA]: { ...ESPERANDO_ESCOLHA[CHAVE_NO_METADATA], repeticao } },
+      rpcResult: (nome) =>
+        nome === "fn_conversation_assign" ? { data: [{ id: CONVERSA }], error: null } : null,
+    });
+    await passar(registro, { texto });
+    return enviados.at(-1)?.body;
+  };
+
+  it("⭐ a passagem para a fila usa a frase da empresa", async () => {
+    expect(await responder("2", FRASES)).toBe(FRASES.encaminhamento);
+  });
+
+  it("⭐ a passagem para uma pessoa também", async () => {
+    expect(await responder("3", FRASES)).toBe(FRASES.encaminhamento);
+    // Sem queda para a fila, que usa a mesma frase por outro caminho.
+    expect(triggerHandoff).not.toHaveBeenCalled();
+  });
+
+  it("⭐ a repetição usa a frase da empresa e mantém as opções embaixo", async () => {
+    const corpo = await responder("quero ajuda", FRASES);
+    expect(corpo?.startsWith(`${FRASES.repeticao}\n\n1 - `)).toBe(true);
+  });
+
+  it("⭐ a segunda resposta inválida usa a frase da empresa", async () => {
+    expect(await responder("quero ajuda", FRASES, 1)).toBe(FRASES.opcao_invalida);
+  });
+
+  it("⭐ a passagem recusada usa a frase da empresa", async () => {
+    triggerHandoff.mockResolvedValue({ triggered: false, reason: "nao_elegivel:allowlist" });
+    expect(await responder("2", FRASES)).toBe(FRASES.falha);
+  });
+
+  it("⭐ sem `frases`, ou com só uma delas, o resto sai como sempre saiu", async () => {
+    expect(await responder("2")).toBe("Certo! Já estou te passando para um atendente.");
+    expect(await responder("2", { repeticao: FRASES.repeticao })).toBe(
+      "Certo! Já estou te passando para um atendente.",
+    );
+  });
+
+  it("o modelo recusa frase vazia, longa demais ou de nome desconhecido", () => {
+    for (const frases of [{ falha: "  " }, { falha: "a".repeat(301) }, { despedida: "Tchau" }]) {
+      expect(validarMenu({ ...MENU, frases }).ok).toBe(false);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 10. A OPÇÃO QUE ENTREGA A CONVERSA A UM AGENTE DE IA
 // ---------------------------------------------------------------------------
 

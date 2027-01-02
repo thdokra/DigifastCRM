@@ -58,11 +58,30 @@ export const TAMANHO_DO_ROTULO = 80;
 export const TAMANHO_DAS_BOAS_VINDAS = 1000;
 export const TAMANHO_DA_LEGENDA = 1000;
 export const TAMANHO_DA_URL = 2000;
+export const TAMANHO_DA_FRASE = 300;
+
+/**
+ * O que o menu diz quando a empresa não escreveu a própria frase em `frases`.
+ * A empresa troca uma, várias ou nenhuma: a que faltar sai daqui.
+ */
+export const FRASES_PADRAO = {
+  /** Resposta que não é um número da lista. As opções vêm logo abaixo. */
+  repeticao: "Não entendi. Responda só com o número da opção:",
+  /** A conversa foi para a fila, para o setor ou para a pessoa escolhida. */
+  encaminhamento: "Certo! Já estou te passando para um atendente.",
+  /** Segunda resposta inválida: a conversa vai para a fila. */
+  opcao_invalida: "Desculpe, não consegui entender sua escolha. Vou te passar para um atendente.",
+  /** A passagem foi recusada: a conversa não foi para ninguém. */
+  falha: "Recebi sua escolha, mas não consegui te encaminhar agora. Tente de novo em instantes.",
+} as const;
+
+export type FrasesDoMenu = Record<keyof typeof FRASES_PADRAO, string>;
 
 /** Teto da lista de números sem menu: folga para uma empresa, não um jsonb sem fim. */
 export const MAXIMO_DE_CANAIS_SEM_MENU = 50;
 
 const rotuloSchema = z.string().trim().min(1).max(TAMANHO_DO_ROTULO);
+const fraseSchema = z.string().trim().min(1).max(TAMANHO_DA_FRASE).optional();
 
 /**
  * A ação de uma opção. `fila` passa a conversa para o atendimento humano (a
@@ -131,6 +150,15 @@ export const menuSemIaSchema = z.strictObject({
     .max(MAXIMO_DE_CANAIS_SEM_MENU)
     .optional(),
   boas_vindas: z.string().trim().min(1).max(TAMANHO_DAS_BOAS_VINDAS),
+  /** As frases da empresa no lugar das de `FRASES_PADRAO`. */
+  frases: z
+    .strictObject({
+      repeticao: fraseSchema,
+      encaminhamento: fraseSchema,
+      opcao_invalida: fraseSchema,
+      falha: fraseSchema,
+    })
+    .optional(),
   opcoes: z.array(acaoDaOpcaoSchema).min(1).max(MAXIMO_DE_OPCOES),
 });
 
@@ -140,6 +168,8 @@ export interface MenuSemIa {
   voltar_apos_fechamento: boolean;
   canais_sem_menu: string[];
   boas_vindas: string;
+  /** Sempre completas: a que a empresa não escreveu já vem com o padrão. */
+  frases: FrasesDoMenu;
   opcoes: OpcaoDoMenu[];
 }
 
@@ -202,6 +232,12 @@ export function validarMenu(dados: unknown): ResultadoDaValidacao {
     voltar_apos_fechamento: lido.data.voltar_apos_fechamento === true,
     canais_sem_menu: lido.data.canais_sem_menu ?? [],
     boas_vindas: lido.data.boas_vindas,
+    frases: {
+      repeticao: lido.data.frases?.repeticao ?? FRASES_PADRAO.repeticao,
+      encaminhamento: lido.data.frases?.encaminhamento ?? FRASES_PADRAO.encaminhamento,
+      opcao_invalida: lido.data.frases?.opcao_invalida ?? FRASES_PADRAO.opcao_invalida,
+      falha: lido.data.frases?.falha ?? FRASES_PADRAO.falha,
+    },
     opcoes: lido.data.opcoes,
   };
   return { ok: true, menu };

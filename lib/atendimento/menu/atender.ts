@@ -208,13 +208,6 @@ export interface AtendimentoDoMenu {
 /** Os status em que a conversa não aceita mais menu nenhum. */
 const STATUS_ENCERRADOS = ["closed", "archived", "resolved"] as const;
 
-const TEXTO_DE_REPETICAO = "Não entendi. Responda só com o número da opção:";
-const TEXTO_DE_ENCAMINHAMENTO = "Certo! Já estou te passando para um atendente.";
-const TEXTO_DE_OPCAO_INVALIDA =
-  "Desculpe, não consegui entender sua escolha. Vou te passar para um atendente.";
-const TEXTO_DE_FALHA =
-  "Recebi sua escolha, mas não consegui te encaminhar agora. Tente de novo em instantes.";
-
 function erroCurto(erro: unknown): string {
   return (erro instanceof Error ? erro.message : String(erro)).slice(0, 160);
 }
@@ -353,6 +346,7 @@ export async function atenderMenuSemIa(
     return { tratado: false, motivo: "erro_de_leitura" };
   }
   if (!menu || menu.ativa !== true) return { tratado: false, motivo: "menu_desligado" };
+  const { frases } = menu;
 
   // ── 1a · O NÚMERO que a empresa deixou fora do menu ──────────────────────
   // Vale para toda mensagem do número, inclusive a resposta a um menu enviado
@@ -660,13 +654,13 @@ export async function atenderMenuSemIa(
     // de fato aconteceu). Uma frase só para os dois casos mentiria em um deles.
     const texto =
       desfecho === "opcao_invalida" || desfecho === "estado_nao_gravado"
-        ? TEXTO_DE_OPCAO_INVALIDA
-        : TEXTO_DE_ENCAMINHAMENTO;
+        ? frases.opcao_invalida
+        : frases.encaminhamento;
     const passou = await passarParaFila(desfecho);
     if (passou) {
       await responder(texto, `${desfecho}-aviso`);
     } else {
-      await responder(TEXTO_DE_FALHA, `${desfecho}-falha`);
+      await responder(frases.falha, `${desfecho}-falha`);
     }
     await gravarEstado(estadoConcluido(agora, desfecho, entrada.messageId));
     log.info("[menu-de-atendimento] conversa passada para humano", {
@@ -732,7 +726,7 @@ export async function atenderMenuSemIa(
       }
 
       case "repetir": {
-        const texto = `${TEXTO_DE_REPETICAO}\n\n${renderizarOpcoes(menu)}`;
+        const texto = `${frases.repeticao}\n\n${renderizarOpcoes(menu)}`;
         const enviou = await responder(texto, "repeticao");
         if (!enviou) return { tratado: false, motivo: "envio_falhou" };
         const gravou = await gravarEstado(estadoRepetiu(agora, entrada.messageId));
@@ -804,7 +798,7 @@ export async function atenderMenuSemIa(
             });
             return cairParaHumano("pessoa_indisponivel");
           }
-          await responder(TEXTO_DE_ENCAMINHAMENTO, `opcao-${passo.posicao}-aviso`);
+          await responder(frases.encaminhamento, `opcao-${passo.posicao}-aviso`);
           await gravarEstado(estadoConcluido(agora, `pessoa:${passo.posicao}`, entrada.messageId));
           log.info("[menu-de-atendimento] conversa atribuída pela opção", {
             organization_id: entrada.organizationId,
@@ -869,7 +863,7 @@ export async function atenderMenuSemIa(
         // `fila`: o caminho que a issue chama de "passar para uma fila".
         const passou = await passarParaFila(`opcao-${passo.posicao}-fila`);
         if (!passou) return cairParaHumano("fila_indisponivel");
-        await responder(TEXTO_DE_ENCAMINHAMENTO, `opcao-${passo.posicao}-aviso`);
+        await responder(frases.encaminhamento, `opcao-${passo.posicao}-aviso`);
         const desfecho = setorDefinido ? "setor" : "fila";
         await gravarEstado(
           estadoConcluido(agora, `${desfecho}:${passo.posicao}`, entrada.messageId),
