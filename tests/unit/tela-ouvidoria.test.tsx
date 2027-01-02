@@ -554,6 +554,43 @@ describe("a tela da ouvidoria", () => {
     expect(screen.queryByText(MAN_A.protocolo)).toBeNull();
   });
 
+  it("returns to the last available page after a status change empties page three", async () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({ ...MAN_A, id: String(i) }));
+    prepararBancos({ leitura: { manifestacoes: [...rows, { ...MAN_A, status: "em_analise" }] } });
+
+    await expect(
+      OuvidoriaPage({ searchParams: Promise.resolve({ status: "recebida", pagina: "3" }) }),
+    ).rejects.toThrow(/^redirect:\/app\/ouvidoria\?status=recebida&pagina=2$/);
+  });
+
+  it("recovers from a range error without dropping the status filter", async () => {
+    prepararBancos({
+      leitura: {
+        manifestacoes: [MAN_A],
+        readError: (table) =>
+          table === "ouvidoria_manifestacoes"
+            ? { code: "PGRST103", message: "Requested range not satisfiable" }
+            : null,
+      },
+    });
+
+    await expect(
+      OuvidoriaPage({ searchParams: Promise.resolve({ status: "recebida", pagina: "9" }) }),
+    ).rejects.toThrow(/^redirect:\/app\/ouvidoria\?status=recebida$/);
+  });
+
+  it("keeps a populated second page and resets the page when switching filters", async () => {
+    const rows = Array.from({ length: 26 }, (_, i) => ({ ...MAN_A, id: String(i) }));
+    prepararBancos({ leitura: { manifestacoes: rows } });
+
+    render(await OuvidoriaPage({ searchParams: Promise.resolve({ status: "recebida", pagina: "2" }) }));
+    expect(screen.getByText("Mostrando 26–26 de 26")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Em análise" })).toHaveAttribute(
+      "href",
+      "/app/ouvidoria?status=em_analise",
+    );
+  });
+
   it("o detalhe mostra o relato a quem é autorizado", async () => {
     prepararBancos({ leitura: { manifestacoes: [MAN_A] } });
 
@@ -578,6 +615,37 @@ describe("a tela da ouvidoria", () => {
     prepararBancos({ leitura: { manifestacoes: [] } });
     render(await OuvidoriaPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("switch", { name: "Receber manifestações nesta empresa" })).not.toBeChecked();
+  });
+
+  it("o detalhe mostra o resultado do aviso por e-mail, e nada quando não havia aviso", async () => {
+    const casos = [
+      ["enviado", "Enviado"],
+      ["falhou", "Não foi enviado"],
+      ["sem_servidor", "Não foi enviado: este servidor não tem e-mail configurado"],
+      ["pendente", "Sem confirmação de envio"],
+    ] as const;
+    for (const [aviso_status, rotulo] of casos) {
+      prepararBancos({ leitura: { manifestacoes: [{ ...MAN_A, aviso_status, aviso_em: null }] } });
+      const { unmount } = render(await ManifestacaoPage({ params: Promise.resolve({ id: MAN_A.id }) }));
+      expect(screen.getByRole("heading", { name: "Aviso por e-mail" })).toBeInTheDocument();
+      expect(screen.getByText(rotulo)).toBeInTheDocument();
+      unmount();
+    }
+
+    prepararBancos({ leitura: { manifestacoes: [MAN_A] } });
+    render(await ManifestacaoPage({ params: Promise.resolve({ id: MAN_A.id }) }));
+    expect(screen.queryByRole("heading", { name: "Aviso por e-mail" })).toBeNull();
+  });
+
+  it("a tela da lista mostra o e-mail gravado na empresa", async () => {
+    prepararBancos({
+      leitura: {
+        manifestacoes: [],
+        organizationSettings: { ouvidoria: { ativa: true, email_do_aviso: "ouvidoria@empresa.test" } },
+      },
+    });
+    render(await OuvidoriaPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByLabelText("E-mail que recebe o aviso de manifestação nova")).toHaveValue("ouvidoria@empresa.test");
   });
 
   it("detalhe de outra organização: 'não encontrada' e o relato não aparece", async () => {

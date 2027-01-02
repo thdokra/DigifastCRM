@@ -6,7 +6,8 @@ import { argumentos, bancoFalso, operacao, type BancoFalso, type Cadeia, type Re
 const h = vi.hoisted(() => ({
   ligada: true,
   segredo: "whsec_teste" as string | null,
-  sinal: { eventoId: "evt_1", tipo: "invoice.paid", clienteRef: "cus_1" } as { eventoId: string; tipo: string; clienteRef: string | null } | null,
+  sinal: { eventoId: "evt_1", tipo: "invoice.paid", clienteRef: "cus_1" } as { eventoId: string; tipo: string; clienteRef: string | null; compraDiretaRef?: string } | null,
+  concluir: vi.fn(),
   permitido: true,
   baldes: [] as string[],
   aviso: vi.fn(),
@@ -16,6 +17,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: async () => h.ligada }));
 vi.mock("@/lib/cobranca/configuracao", () => ({ segredoDoWebhook: async () => h.segredo }));
+vi.mock("@/lib/cobranca/compra-direta", () => ({ concluirCompraDireta: h.concluir }));
 vi.mock("@/lib/cobranca/provedores", () => ({
   adaptador: () => ({
     verificarWebhook: (...args: unknown[]) => {
@@ -150,6 +152,46 @@ describe("webhook da cobrança", () => {
     expect(emits()).toEqual([]);
   });
 
+  describe("compra pelo site, antes de existir empresa", () => {
+    beforeEach(() => {
+      m.dona = null;
+      h.sinal = { eventoId: "evt_1", tipo: "subscription.created", clienteRef: "cus_1", compraDiretaRef: "chk_1" };
+    });
+
+    it("⭐ paga: o aviso cria a empresa e segue como aviso dela (sinal emitido, linha fechada)", async () => {
+      h.concluir.mockResolvedValue({ tipo: "pronta", organizationId: ORG });
+      expect((await pedido("polar")).status).toBe(200);
+      expect(h.concluir).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ checkoutRef: "chk_1" }));
+      expect(emits()[0]?.args).toMatchObject({ p_organization_id: ORG });
+      expect(argumentos(doLog("update")[0]!, "update")?.[0]).toMatchObject({ status: "processed" });
+    });
+
+    it("⭐ checkout só aberto: fecha a linha sem virar 'aviso sem empresa' na Visão geral do dono", async () => {
+      h.concluir.mockResolvedValue({ tipo: "pendente" });
+      expect((await pedido("polar")).status).toBe(200);
+      expect(argumentos(doLog("update")[0]!, "update")?.[0]).toMatchObject({ status: "processed" });
+      expect(emits()).toEqual([]);
+    });
+
+    it("⭐ pagou com e-mail que já tem conta: vira aviso sem empresa, que o dono VÊ", async () => {
+      h.concluir.mockResolvedValue({ tipo: "email_ja_tem_conta", email: "a@b.c" });
+      expect((await pedido("polar")).status).toBe(200);
+      expect(argumentos(doLog("update")[0]!, "update")?.[0]).toMatchObject({ status: "error", error_message: "cliente_desconhecido" });
+    });
+
+    it("falha ao criar: 503 e a linha segue received (o provedor reentrega)", async () => {
+      h.concluir.mockRejectedValue(new Error("banco"));
+      expect((await pedido("polar")).status).toBe(503);
+      expect(doLog("update")).toEqual([]);
+    });
+
+    it("cliente que já tem empresa não passa pela compra", async () => {
+      m.dona = { organization_id: ORG };
+      expect((await pedido("polar")).status).toBe(200);
+      expect(h.concluir).not.toHaveBeenCalled();
+    });
+  });
+
   it("emit que falha: 503 e a linha fica received (o provedor reentrega)", async () => {
     m.emit = { data: null, error: { code: "XX000", message: "boom" } };
     expect((await pedido()).status).toBe(503);
@@ -193,6 +235,17 @@ describe("webhook da cobrança", () => {
     expect((await pedido()).status).toBe(200);
     expect(h.baldes).toEqual([]);
     expect(doLog("insert")).toHaveLength(1);
+  });
+
+  it("⭐ Polar também assina cada aviso: cliente desconhecido grava o ponteiro, sem passar pelo balde de desconhecidos", async () => {
+    h.sinal = { eventoId: "polar_evt_1", tipo: "subscription.updated", clienteRef: "cli_polar_1" };
+    m.dona = null;
+    h.permitido = false;
+    expect((await pedido("polar")).status).toBe(200);
+    expect(h.baldes).toEqual([]);
+    expect(gravado()).toMatchObject({ provider: "polar", external_id: "polar_evt_1", organization_id: null });
+    expect(argumentos(doLog("update")[0]!, "update")?.[0]).toMatchObject({ status: "error", error_message: "cliente_desconhecido" });
+    expect(emits()).toEqual([]);
   });
 
   it("⭐ a leitura da empresa falha: 500 com o ponteiro received e o motivo, o erro no log, e sem emitir", async () => {

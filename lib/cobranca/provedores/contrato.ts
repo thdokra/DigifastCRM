@@ -20,8 +20,9 @@ import {
   type Modo,
   type ProvedorDeCobranca,
 } from "@/lib/cobranca/vocabulario";
+import { ErroDoProvedor } from "@/lib/erro-do-provedor";
 
-export { PROVEDORES_DE_COBRANCA };
+export { ErroDoProvedor, PROVEDORES_DE_COBRANCA };
 export type { Modo, ProvedorDeCobranca };
 
 export interface PlanoParaProvedor {
@@ -38,6 +39,38 @@ export interface SinalDoWebhook {
   readonly eventoId: string;
   readonly tipo: string;
   readonly clienteRef: string | null;
+  /** O checkout de uma compra direta (`/comprar`), quando o aviso é de uma. */
+  readonly compraDiretaRef?: string | null;
+}
+
+/** Quem pagou ANTES de ter empresa aqui (o link público `/comprar`), relido no provedor. */
+export interface CompraDireta {
+  readonly situacao: "pendente" | "paga" | "encerrada";
+  readonly planoId: string;
+  readonly idioma: string | null;
+  readonly clienteRef: string | null;
+  readonly email: string | null;
+  readonly nome: string | null;
+  /** ISO de duas letras, do endereço de cobrança. */
+  readonly pais: string | null;
+  /** A organização a que o cliente do provedor já está ligado. */
+  readonly organizacao: string | null;
+}
+
+export interface CompraDiretaDoProvedor {
+  /** `urlDeVolta` recebe `checkout_id` na query; o cliente nasce no pagamento. */
+  iniciar(p: {
+    plano: PlanoParaProvedor;
+    trialDias: number;
+    urlDeVolta: string;
+    idioma: string | null;
+    ip: string | null;
+    /** De que anúncio a pessoa veio (`rastroDoAnuncio`): vai aos metadados da assinatura e das faturas. */
+    rastro?: Readonly<Record<string, string>>;
+  }): Promise<{ url: string }>;
+  /** `null` = não existe, ou não é compra direta desta instalação. */
+  ler(checkoutRef: string): Promise<CompraDireta | null>;
+  vincular(clienteRef: string, orgId: string): Promise<void>;
 }
 
 /** A única verdade que o provedor nos dá — relida na API. Tradução: `lib/cobranca/estado.ts`. */
@@ -76,20 +109,6 @@ export interface Situacao {
   readonly precoCents: number | null;
   /** Diagnóstico: vai para o audit `cobranca.estado_mudou`. */
   readonly statusBruto: string;
-}
-
-/** Só status HTTP e código do provedor. Nunca URL, header ou corpo (vão para log/Sentry). */
-export class ErroDoProvedor extends Error {
-  override readonly name = "ErroDoProvedor";
-
-  constructor(
-    readonly status: number | null,
-    readonly codigo: string,
-    readonly transitorio: boolean,
-    readonly credencialInvalida = false,
-  ) {
-    super(`provedor ${status ?? "sem_resposta"} ${codigo}`);
-  }
 }
 
 /**
@@ -142,6 +161,11 @@ export interface AdaptadorDeCobranca {
    */
   clienteExiste(clienteRef: string): Promise<boolean>;
   /**
+   * O país deste cliente soma o imposto POR CIMA do preço do plano? Só quem
+   * vende como comerciante registrado (Polar) sabe. Ausente = o preço é o que se cobra.
+   */
+  impostoPorFora?(clienteRef: string): Promise<boolean>;
+  /**
    * null = inválido. Corpo CRU. Tempo constante. Nunca lança.
    *
    * `url` é a URL do aviso COMO CHEGOU. Stripe e Asaas autenticam no cabeçalho e
@@ -150,6 +174,8 @@ export interface AdaptadorDeCobranca {
    * saem o token e a empresa dona. Sem ela, um aviso do Efi é recusado.
    */
   verificarWebhook(corpoCru: string, headers: Headers, segredo: string, agora: Date, url?: URL): SinalDoWebhook | null;
+  /** Pagar primeiro e ganhar a conta depois. Ausente = o provedor não oferece. */
+  compraDireta?: CompraDiretaDoProvedor;
   garantirCliente(org: { id: string; nome: string; email: string; documento: string | null }): Promise<string>;
   iniciarAssinatura(p: {
     clienteRef: string;
@@ -158,6 +184,8 @@ export interface AdaptadorDeCobranca {
     trialAte: Date | null;
     urlDeVolta: string;
     chaveIdempotencia: string;
+    /** O idioma da EMPRESA (`organizations.locale`), para o checkout falar a língua dela. Quem não traduz ignora. */
+    idioma?: string | null;
   }): Promise<{ url: string; expiraEm: Date | null; assinaturaRef: string | null; sessaoId: string | null }>;
   iniciarAjusteProporcional(p: { clienteRef: string; orgId: string; plano: PlanoParaProvedor; valorCents: number; chaveIdempotencia: string; urlDeVolta: string }): Promise<{ pagamentoRef: string; url: string }>;
   lerPagamentoProporcional(pagamentoRef: string): Promise<"pendente" | "pago" | "encerrado">;

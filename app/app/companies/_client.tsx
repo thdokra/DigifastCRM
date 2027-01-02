@@ -27,12 +27,20 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
+import { CampoTipoDeEmpresa } from "@/components/crm-b2b/CampoTipoDeEmpresa";
+import { usePaisDaOrgAtiva } from "@/hooks/auth/AuthProvider";
+import {
+  perfilDoPais,
+  rotuloDoTipoGravado,
+  type TipoDeEmpresa,
+} from "@/lib/legal/perfil-do-pais";
 
 interface CompanyRow {
   id: string;
   trade_name: string | null;
   legal_name: string | null;
   cnpj: string | null;
+  legal_nature?: string | null;
   city: string | null;
   state: string | null;
   registration_status: string | null;
@@ -42,6 +50,10 @@ interface CompanyRow {
 
 export function CompaniesListClient() {
   const t = useT();
+  // Presente só onde o número da empresa não é CNPJ (Ucrânia).
+  const empresaDoPais = perfilDoPais(usePaisDaOrgAtiva()).empresa;
+  const registro = empresaDoPais.registro;
+  const [tipo, setTipo] = useState<TipoDeEmpresa>("legal_entity");
   const router = useRouter();
   const [rows, setRows] = useState<CompanyRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -209,6 +221,7 @@ export function CompaniesListClient() {
         legal_name: legalName || null,
         trade_name: tradeName || null,
         cnpj: cnpj || null,
+        ...(registro ? { legal_nature: tipo } : {}),
         street: street || null,
         number: number || null,
         complement: complement || null,
@@ -229,6 +242,7 @@ export function CompaniesListClient() {
     }
     const nome = tradeName || legalName || cnpj;
     setLegalName("");
+    setTipo("legal_entity");
     setTradeName("");
     setCnpj("");
     setStreet("");
@@ -282,7 +296,9 @@ export function CompaniesListClient() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t("Empresas")}</h1>
           <p className="text-sm text-muted-foreground">
-            {t("Cadastro B2B com CNPJ e enriquecimento via BrasilAPI.")}
+            {registro
+              ? t("Cadastro de empresas clientes.")
+              : t("Cadastro B2B com CNPJ e enriquecimento via BrasilAPI.")}
           </p>
         </div>
         <Button onClick={() => mudarAbertura(true)}>
@@ -295,7 +311,7 @@ export function CompaniesListClient() {
         <MagnifyingGlass className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
         <Input
           className="pl-8"
-          placeholder={t("Buscar por nome ou CNPJ")}
+          placeholder={registro ? t("Buscar por nome ou ЄДРПОУ") : t("Buscar por nome ou CNPJ")}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           autoComplete="new-password"
@@ -317,9 +333,9 @@ export function CompaniesListClient() {
                   {ordem === "legal_name" ? (direcao === "asc" ? "↑" : "↓") : "↕"}
                 </button>
               </TableHead>
-              <TableHead>CNPJ</TableHead>
-              <TableHead>{t("Cidade/UF")}</TableHead>
-              <TableHead>{t("Situação")}</TableHead>
+              <TableHead>{registro ? empresaDoPais.rotuloNumero : "CNPJ"}</TableHead>
+              <TableHead>{registro ? t("Cidade") : t("Cidade/UF")}</TableHead>
+              <TableHead>{registro ? t("Tipo de empresa") : t("Situação")}</TableHead>
               <TableHead
                 aria-sort={
                   ordem === "updated_at" ? (direcao === "asc" ? "ascending" : "descending") : "none"
@@ -367,7 +383,11 @@ export function CompaniesListClient() {
                   <TableCell>
                     {[c.city, c.state].filter(Boolean).join("/") || "—"}
                   </TableCell>
-                  <TableCell>{c.registration_status || c.enrichment_status}</TableCell>
+                  <TableCell>
+                    {registro
+                      ? t(rotuloDoTipoGravado(c.legal_nature))
+                      : c.registration_status || c.enrichment_status}
+                  </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {new Date(c.updated_at).toLocaleString()}
                   </TableCell>
@@ -424,18 +444,28 @@ export function CompaniesListClient() {
             <DialogTitle>{t("Nova empresa")}</DialogTitle>
           </DialogHeader>
           <div className="grid max-h-[60vh] gap-3 overflow-y-auto py-2 pr-1">
+            {registro ? <CampoTipoDeEmpresa valor={tipo} onChange={setTipo} /> : null}
             <div className="grid gap-1.5">
-              <Label>{t("Razão social")}</Label>
-              <Input value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+              <Label htmlFor="nova-empresa-razao-social">{t("Razão social")}</Label>
+              <Input
+                id="nova-empresa-razao-social"
+                value={legalName}
+                onChange={(e) => setLegalName(e.target.value)}
+              />
             </div>
             <div className="grid gap-1.5">
-              <Label>{t("Nome fantasia")}</Label>
-              <Input value={tradeName} onChange={(e) => setTradeName(e.target.value)} />
+              <Label htmlFor="nova-empresa-nome-fantasia">{t("Nome fantasia")}</Label>
+              <Input
+                id="nova-empresa-nome-fantasia"
+                value={tradeName}
+                onChange={(e) => setTradeName(e.target.value)}
+              />
             </div>
             <div className="grid gap-1.5">
-              <Label>CNPJ</Label>
+              <Label htmlFor="nova-empresa-cnpj">{registro ? empresaDoPais.rotuloNumero : "CNPJ"}</Label>
               <div className="flex gap-2">
                 <Input
+                  id="nova-empresa-cnpj"
                   value={cnpj}
                   onChange={(e) => {
                     cancelarConsulta();
@@ -443,23 +473,26 @@ export function CompaniesListClient() {
                     setError(null);
                     setAviso(null);
                   }}
-                  placeholder="00.000.000/0000-00"
+                  placeholder={registro ? registro.exemplo(tipo) : "00.000.000/0000-00"}
                   maxLength={32}
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void consultar()}
-                  disabled={saving || consulting || !cnpj.trim()}
-                >
-                  {consulting ? t("Consultando…") : t("Consultar CNPJ")}
-                </Button>
+                {registro ? null : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void consultar()}
+                    disabled={saving || consulting || !cnpj.trim()}
+                  >
+                    {consulting ? t("Consultando…") : t("Consultar CNPJ")}
+                  </Button>
+                )}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label>{t("E-mail")}</Label>
+                <Label htmlFor="nova-empresa-email">{t("E-mail")}</Label>
                 <Input
+                  id="nova-empresa-email"
                   type="email"
                   value={email}
                   maxLength={254}
@@ -467,36 +500,49 @@ export function CompaniesListClient() {
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>{t("Telefone")}</Label>
-                <Input value={phone} maxLength={40} onChange={(e) => setPhone(e.target.value)} />
+                <Label htmlFor="nova-empresa-telefone">{t("Telefone")}</Label>
+                <Input
+                  id="nova-empresa-telefone"
+                  value={phone}
+                  maxLength={40}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
               <div className="grid gap-1.5">
-                <Label>{t("Rua")}</Label>
+                <Label htmlFor="nova-empresa-rua">{t("Rua")}</Label>
                 <Input
+                  id="nova-empresa-rua"
                   value={street}
                   maxLength={300}
                   onChange={(e) => setStreet(e.target.value)}
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>{t("Número")}</Label>
-                <Input value={number} maxLength={40} onChange={(e) => setNumber(e.target.value)} />
+                <Label htmlFor="nova-empresa-numero">{t("Número")}</Label>
+                <Input
+                  id="nova-empresa-numero"
+                  value={number}
+                  maxLength={40}
+                  onChange={(e) => setNumber(e.target.value)}
+                />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label>{t("Complemento")}</Label>
+                <Label htmlFor="nova-empresa-complemento">{t("Complemento")}</Label>
                 <Input
+                  id="nova-empresa-complemento"
                   value={complement}
                   maxLength={120}
                   onChange={(e) => setComplement(e.target.value)}
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>{t("Bairro")}</Label>
+                <Label htmlFor="nova-empresa-bairro">{t("Bairro")}</Label>
                 <Input
+                  id="nova-empresa-bairro"
                   value={district}
                   maxLength={120}
                   onChange={(e) => setDistrict(e.target.value)}
@@ -505,20 +551,29 @@ export function CompaniesListClient() {
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_5rem_9rem]">
               <div className="grid gap-1.5">
-                <Label>{t("Cidade")}</Label>
-                <Input value={city} maxLength={120} onChange={(e) => setCity(e.target.value)} />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>UF</Label>
+                <Label htmlFor="nova-empresa-cidade">{t("Cidade")}</Label>
                 <Input
-                  value={state}
-                  maxLength={2}
-                  onChange={(e) => setState(e.target.value)}
+                  id="nova-empresa-cidade"
+                  value={city}
+                  maxLength={120}
+                  onChange={(e) => setCity(e.target.value)}
                 />
               </div>
+              {registro ? null : (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="nova-empresa-uf">UF</Label>
+                  <Input
+                    id="nova-empresa-uf"
+                    value={state}
+                    maxLength={2}
+                    onChange={(e) => setState(e.target.value)}
+                  />
+                </div>
+              )}
               <div className="grid gap-1.5">
-                <Label>CEP</Label>
+                <Label htmlFor="nova-empresa-cep">{registro ? t(registro.rotuloCodigoPostal) : "CEP"}</Label>
                 <Input
+                  id="nova-empresa-cep"
                   value={zipCode}
                   maxLength={16}
                   onChange={(e) => setZipCode(e.target.value)}

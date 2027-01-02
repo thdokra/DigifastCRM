@@ -101,6 +101,7 @@ const SEM_AREA: readonly EntradaSemArea[] = [
   e("conversions"),
   e("ai/followup-flows/[id]/publish"), // publicar e reverter seguem só na tela (#1875)
   e("ai/followup-flows/[id]/rollback"),
+  e("settings/encerramento-por-inatividade"), // liga o encerramento automático de conversas
   e("settings/aviso-de-quem-atende"), // liga uma mensagem automática ao cliente (#7065)
 
   // --- 3. LGPD e exportação de dado pessoal.
@@ -134,6 +135,9 @@ const SEM_AREA: readonly EntradaSemArea[] = [
   e("ai/voz", "escrita"), // custo de voz
   e("ai/knowledge/reindex-all", "escrita"), // reindexação inteira gasta IA
   e("contacts/merge", "escrita"), // fusão de contatos não se desfaz
+
+  // --- 5c. Trabalhadores de IA: gasta a conta da pessoa ou a chave da empresa, e só com escopo próprio.
+  e("trabalhadores"),
 
   // --- 6. Leitura-apenas por decisão do mapa: regras de automação só têm área na leitura.
   e("automation-rules", "escrita"),

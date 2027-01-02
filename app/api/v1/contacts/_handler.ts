@@ -9,6 +9,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  apagarPessoaSeFicouVazia,
+  pessoaSairiaJunto,
+} from "@/lib/crm-b2b/pessoa-vazia";
 import { revogarAcessosDoContato } from "@/lib/mcp/servidor-externo/do-agente/revogacao";
 import { logger } from "@/lib/logger";
 import { observeServiceOrigin } from "@/lib/atendimento/origem";
@@ -53,6 +57,7 @@ import type {
   ContactListQueryParams,
 } from "@/lib/schemas";
 import { contactListQuerySchema } from "@/lib/schemas";
+import { literalDeArray } from "@/lib/supabase/literal-de-array";
 import { arrayDeUmValorParaOr } from "@/lib/inbox/marcador-da-conversa";
 import {
   buscaValeConsulta,
@@ -360,21 +365,15 @@ export async function listContactsHandler(
     }
     query = query.or(orParts.join(","));
   }
-  // ⚠️ E/OU (#1274). E e OU viraram DOIS textos, e o que os separa e o
-  // operador — a mesma régua do Inbox (`lib/inbox/marcador-da-conversa.ts`), com
-  // a diferença de que aqui existe UMA caixa só (`contacts.tags`).
-  //
-  // - E: `tags=cs.{a,b}` — `contains` com a LISTA, que o builder já sabe escrever.
-  //   Uma etiqueta só continua `tags=cs.{a}`, byte a byte o que era antes.
-  // - OU: um `or=` com um `ov` por etiqueta. ⚠️ NÃO é `overlaps` repetido: o
-  //   builder escreve `tags=ov.…` no MESMO parametro cada vez, e parâmetro
-  //   repetido no PostgREST é E — que é o modo oposto com o nome de OU.
+  // AND (including one tag) uses a single array literal. The SDK joins arrays
+  // without quoting, which would split "rio, sul" into two tags. OR needs
+  // the extra quoting layer for the PostgREST expression (#1274).
   if (q.tag && q.tag.length > 1 && q.modo === "ou") {
     query = query.or(
       q.tag.map((marcador) => `tags.ov.${arrayDeUmValorParaOr(marcador)}`).join(","),
     );
   } else if (q.tag) {
-    query = query.contains("tags", q.tag);
+    query = query.contains("tags", literalDeArray(q.tag));
   }
   if (q.source) query = query.eq("source", q.source);
   if (q.responsavel === "ninguem") query = query.is("carteira_user_id", null);
@@ -817,8 +816,12 @@ export async function createContactHandler(
   // `service_role`, e com o cliente do cookie a RPC voltava 42501 — o contato
   // gravava e a conversa nunca abria. A organização já veio de fonte confiável
   // (sessão ou token) em `ctx`, e a escolha da sessão e a RPC filtram por ela.
+  // “Salvar e iniciar conversa” delega a abertura a open-with-contact.
+  // O cadastro pelo negócio e a prospecção mantêm suas próprias regras.
+  const porta = opcoes.porta ?? "manual";
+  const escolherDepois = porta === "manual" && !linkedLeadId && input.abrir_conversa === false;
   const conversa = await abrirConversaDoContatoNovo(createAdminClient(), {
-    porta: opcoes.porta ?? "manual",
+    porta: escolherDepois ? "manual_com_escolha" : porta,
     organizationId: ctx.organization_id,
     contactId: contact.id,
     phoneNumber: contact.phone_number,
@@ -1349,10 +1352,14 @@ const VINCULOS_RESTRICT_NAO_APAGADOS: ReadonlyArray<{
  * por organização, um id alheio responderia "sem vínculos" e a tela diria que é
  * seguro excluir algo que quem chamou nem enxerga.
  */
-async function contatoExistente(supabase: SB, ctx: HandlerCtx, contactId: string): Promise<void> {
+async function contatoExistente(
+  supabase: SB,
+  ctx: HandlerCtx,
+  contactId: string,
+): Promise<{ person_id: string | null }> {
   const { data: existing, error: selErr } = await supabase
     .from("contacts")
-    .select("id, organization_id")
+    .select("id, organization_id, person_id")
     .eq("id", contactId)
     .eq("organization_id", ctx.organization_id)
     .maybeSingle();
@@ -1369,6 +1376,7 @@ async function contatoExistente(supabase: SB, ctx: HandlerCtx, contactId: string
       traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"),
     );
   }
+  return { person_id: (existing as { person_id?: string | null }).person_id ?? null };
 }
 
 /**
@@ -1423,9 +1431,15 @@ export async function vinculosDoContatoHandler(
   supabase: SB,
   ctx: HandlerCtx,
   contactId: string,
-): Promise<{ vinculos: string[]; por_tabela: Record<string, number> }> {
-  await contatoExistente(supabase, ctx, contactId);
-  return contarVinculosRestrict(supabase, ctx, contactId);
+): Promise<{ vinculos: string[]; por_tabela: Record<string, number>; pessoa_sai_junto: boolean }> {
+  const { person_id } = await contatoExistente(supabase, ctx, contactId);
+  const contagem = await contarVinculosRestrict(supabase, ctx, contactId);
+  // Aviso do diálogo (A33): este é o último contato da pessoa, e ela sai junto.
+  // Só é `true` para quem leva a pessoa junto (gerente, administrador, e o
+  // atendente com a opção da empresa ligada); com os demais a pessoa fica.
+  // É só informação: o que barra a exclusão continua sendo `vinculos`.
+  const pessoa_sai_junto = await pessoaSairiaJunto(supabase, ctx.organization_id, person_id, contactId);
+  return { ...contagem, pessoa_sai_junto };
 }
 
 export async function deleteContactHandler(
@@ -1433,7 +1447,7 @@ export async function deleteContactHandler(
   ctx: HandlerCtx,
   contactId: string,
 ): Promise<{ id: string }> {
-  await contatoExistente(supabase, ctx, contactId);
+  const { person_id: pessoaDoContato } = await contatoExistente(supabase, ctx, contactId);
 
   const a = actorAuditPayload(ctx.actor);
 
@@ -1554,6 +1568,21 @@ export async function deleteContactHandler(
     requestId: ctx.requestId,
     metadata: a.metadataActor,
   });
+
+  // A pessoa que perdeu o ÚLTIMO contato sai junto (A33) quando quem excluiu
+  // leva a pessoa junto: gerente e administrador (regra de `people_delete`), ou
+  // o atendente quando a empresa ligou a opção (doc 544). Depois da exclusão
+  // confirmada e do evento. Quem decide é `pessoa-vazia.ts`, a partir da sessão.
+  if (pessoaDoContato) {
+    await apagarPessoaSeFicouVazia(supabase, {
+      organizationId: ctx.organization_id,
+      personId: pessoaDoContato,
+      contactId,
+      actorUserId: a.actorUserId,
+      metadataActor: a.metadataActor,
+      requestId: ctx.requestId,
+    });
+  }
 
   return { id: contactId };
 }

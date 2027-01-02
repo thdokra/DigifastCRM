@@ -1,5 +1,5 @@
 /**
- * E2E — Teste grátis pelo site do revendedor, sem cartão (jornada J88).
+ * E2E — Teste grátis pelo site do revendedor, sem cartão (jornada J90).
  *
  *   1. o dono põe no plano um teto de IA menor para quem está em teste e o usa no cadastro;
  *   2. o formulário do site (um servidor, com o segredo da instalação) pede a conta; a

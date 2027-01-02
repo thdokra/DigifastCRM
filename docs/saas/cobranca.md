@@ -1,6 +1,6 @@
 # Cobrar os seus clientes
 
-Com a **Stripe**, o **Asaas** ou o **Efi Bank** conectados, o próprio DeskcommCRM cobra cada empresa-cliente,
+Com a **Stripe**, o **Asaas**, o **Efi Bank** ou o **Polar** conectados, o próprio DeskcommCRM cobra cada empresa-cliente,
 avisa quem atrasou, suspende quem não paga e libera quem pagou. A cobrança vem **desligada**
 em toda instalação: quem não revende nunca a vê.
 
@@ -12,7 +12,7 @@ O desenho e as decisões estão na spec
 [`../superpowers/specs/2026-09-29-cobranca-do-revendedor-design.md`](../superpowers/specs/2026-09-29-cobranca-do-revendedor-design.md)
 e na [ADR-0004](../adr/0004-cobranca-do-revendedor.md).
 
-## Stripe, Asaas ou Efi Bank
+## Stripe, Asaas, Efi Bank ou Polar
 
 | | Stripe (conta Brasil) | Asaas |
 |---|---|---|
@@ -32,15 +32,25 @@ pagamento **não é cadastrado no painel do Efi**: a URL e o token viajam em cad
 por esta instalação, então não há passo manual e não há o que colar no painel dele. **Ele cobra só em
 real**: com o Efi conectado, plano em dólar ou euro é recusado na criação, como no Asaas.
 
+**Polar.** Cartão recorrente **em dólar**, cobrado sozinho todo mês, para quem vende a empresas
+fora do Brasil. O Polar é o *merchant of record*: a venda é dele, e é ele quem emite o recibo e
+cuida dos impostos. Diferenças que importam: o sistema **só cria plano em dólar** com o Polar
+conectado (plano em real ou euro é recusado na criação); cada plano vira um **produto privado** no
+Polar, criado no primeiro **Assinar** e mantido com o preço do plano; **Gerenciar pagamento** abre o
+portal do cliente do Polar; e o Polar **não deixa expirar** um link de pagamento pela API — ele
+vence sozinho 24 h depois de criado (veja [Trocar de plano](#trocar-de-plano)). O e-mail do
+cliente é único dentro da organização do Polar: se o administrador de uma empresa já é cliente de
+**outra** empresa desta instalação no Polar, a assinatura é recusada em vez de misturar as duas.
+
 Vende para pequena empresa brasileira que paga no Pix ou no boleto? **Asaas** (fatura avulsa) ou
 **Efi Bank** (boleto recorrente). Cliente que
-prefere cartão no automático? **Stripe.** Uma instalação trabalha com um provedor por vez.
+prefere cartão no automático? **Stripe.** Cliente fora do Brasil, pagando em dólar? **Polar.** Uma instalação trabalha com um provedor por vez.
 Trocar de provedor só é possível enquanto nenhuma empresa paga de verdade pelo provedor atual:
 depois disso a tela recusa, para não deixar essas assinaturas sem leitura.
 
 ## Antes de começar
 
-- O sistema num endereço **https público**. Os dois provedores só avisam pagamento num
+- O sistema num endereço **https público**. Os provedores só avisam pagamento num
   endereço assim; com o domínio errado, a tela da Conexão avisa e não deixa conectar. O
   endereço vem da instalação (`NEXT_PUBLIC_APP_URL` no `.env`), não do navegador.
 - O **envio de e-mail** configurado (painel › E-mail). Sem ele, os avisos de atraso aparecem
@@ -101,6 +111,40 @@ cria o produto do plano na Stripe.
 Se a credencial estiver errada, o Efi responde 401 e a tela diz para conferir o par
 (Client-Id/Client-Secret) daquele ambiente — os outros provedores seguem intactos.
 
+### Polar
+
+1. Comece pelo **sandbox** do Polar (`sandbox.polar.sh`), que é uma conta **separada** da de
+   produção: crie a organização lá também. Nas configurações da organização, em **Access Tokens**
+   (o token de **organização**, que começa com `polar_oat_`), crie um token com estes acessos:
+   - leitura e escrita em `customers`, `products`, `checkouts`, `subscriptions`,
+     `customer_sessions` e `webhooks`;
+   - leitura em `orders`.
+2. Em **Provedor**, escolha **Polar**; em **Ambiente**, **Sandbox**. O token de teste e o de
+   produção começam do mesmo jeito, então é este campo que diz ao sistema onde ele vale.
+3. Cole em **Token de organização do Polar** e clique em **Testar e conectar**. Aparecem o selo
+   **MODO DE TESTE** e "Os avisos de pagamento chegam em …": o sistema cadastra o aviso de
+   pagamento (o webhook) no Polar sozinho e guarda o segredo dele cifrado.
+
+Se o token for de um ambiente e o campo **Ambiente** disser o outro, o Polar recusa o token e a tela
+diz para conferir os dois. O **Testar e conectar** lê clientes e cadastra o aviso de pagamento, mas
+não toca em produtos nem em checkout: um token sem esses acessos conecta, e o erro só aparece
+quando o primeiro cliente clica em **Assinar** — como na chave restrita da Stripe.
+
+**O checkout no idioma da empresa.** O sistema pede ao Polar o checkout na língua da empresa
+(espanhol, português ou inglês), e o Polar guarda essa língua no cliente para o portal. Só funciona
+com a tradução ligada no Polar: **Settings › Preview Features › Localized Checkout**. Desligada, o
+checkout sai em inglês, seja qual for o idioma da empresa.
+
+**Os dias de teste grátis.** O Polar conta o teste em dias inteiros, a partir do pagamento: o
+sistema manda os dias que faltam do teste da empresa, arredondados para cima (o plano de 7 dias,
+com o link gerado na hora, chega como 7).
+
+**Os e-mails do Polar saem em inglês.** Ele traduz o checkout e o portal, mas não os e-mails dele. O
+que mais importa é o do fim do teste: 3 dias antes da primeira cobrança, o sistema manda o seu, no
+idioma da empresa, com o dia, o valor e como cancelar (e deixa o mesmo aviso na Central). Com ele no
+ar, desligue o do Polar em **Settings › Customer Notifications**, no item da conversão do teste, para o
+cliente não receber dois. Os recibos continuam sendo os do Polar: é ele o vendedor.
+
 Quem avisa o pagador é a régua do sistema, e ele pede ao Asaas que não mande os avisos dele.
 Mesmo assim, quem paga pode receber também o aviso padrão do Asaas: na conta de testes, a
 configuração de avisos do cliente continuou ligada (8 de 8 avisos com algum canal, em
@@ -119,7 +163,7 @@ Aba **Planos**:
 | Dias de teste grátis | De 0 a 90; o padrão é 14. **0 = entrada paga:** a empresa que nasce nesse plano fica suspensa até o provedor confirmar o primeiro pagamento |
 | Máximo de pessoas | Vazio = sem limite |
 | Máximo de números conectados | Vazio = sem limite |
-| Teto de uso de IA por mês (US$) | Só para a empresa que usa a chave de IA da instalação. Com a chave da própria empresa (BYOK), não se aplica |
+| Teto de uso de IA por mês (US$) | O gasto com as duas chaves entra na soma do mês. Ao atingir o teto, só param as chamadas com a chave da instalação |
 | Teto de IA no teste grátis (US$) | Vazio = o teste usa o teto do plano. Preenchido, vale para quem está em teste **e ainda não assinou**; quem assina passa na hora para o teto do plano |
 
 - **Salvar plano** grava. Depois, no plano que quem se cadastra sozinho deve ganhar, clique em
@@ -139,6 +183,45 @@ Aba **Planos**:
 - Plano negociado com um só cliente: **Esconder das empresas**. Ele ganha o selo "Só você
   atribui", e a empresa não o vê nem o escolhe.
 
+### Modelos de IA nos planos
+
+**Qual chave o agente usa?** A cada chamada, o sistema verifica o provedor do modelo escolhido.
+Se a empresa tem uma chave própria (BYOK) ativa e validada para esse provedor, o agente usa essa
+chave. Caso contrário, usa a chave da instalação para o mesmo provedor, se disponível.
+Não é preciso esgotar uma chave para começar a usar a outra.
+
+**Exemplo com teto de US$ 10 por mês.** A empresa cadastrou uma chave da Anthropic e usa a
+OpenAI com a chave da instalação. Neste mês, gastou US$ 7 com a Anthropic e US$ 3 com a OpenAI.
+A soma atingiu o teto de US$ 10. Até virar o mês, o plano bloqueia as próximas chamadas à
+OpenAI com a chave da instalação. As chamadas à Anthropic com a chave da empresa continuam.
+
+A lista **Modelos de IA incluídos nos planos** (em **Cobrança › Planos**) é **única para todos os
+planos**. Ela controla quais modelos as empresas podem escolher usando a chave de IA da sua
+instalação:
+
+- **Nenhum modelo marcado:** não há limite — as empresas podem escolher qualquer modelo que a chave
+  da instalação alcance.
+- **Exemplo prático:** você marca só os modelos mais econômicos (por exemplo, `GPT-5.6 Luna` ou
+  equivalente barato) na lista dos planos. Todas as empresas com plano ativo usam esses modelos com
+  a sua chave, dentro do **Teto de uso de IA por mês (US$)** de cada plano.
+- **O que a empresa vê quando tenta outro modelo:** no seletor do agente, os modelos fora da lista
+  aparecem com o selo **"Pede chave própria"**, e tentar publicar um agente com modelo fora da lista
+  (sem chave própria) é recusado.
+- **Três saídas quando uma empresa precisa de outro modelo:**
+  1. Escolher um modelo da lista incluída nos planos.
+  2. A empresa cadastrar uma chave própria daquele provedor. Com essa chave, ela pode usar
+     modelos fora da lista. O gasto entra na soma do mês, mas o teto do plano não bloqueia
+     essas chamadas.
+  3. Você liberar o modelo só para aquela empresa em **Empresas › [Empresa]**, no quadro
+     **Modelos de IA só para esta empresa**. A sua chave paga e o gasto entra no teto de uso de IA
+     do plano dela (com um modelo mais caro, o teto chega antes).
+- **O que fica fora da regra:** o modelo padrão de nascimento do produto, empresas sem plano
+  (isentas) e instalações com a cobrança desligada.
+- **Prazo de transição (01/02/2027):** agentes que já estavam atendendo com um modelo fora da lista
+  antes de **30/12/2026** seguem funcionando, com aviso na Central, até **01/02/2027**. A partir
+  dessa data, precisam usar um modelo incluído, ter liberação extra na empresa ou cadastrar chave
+  própria.
+
 ### Página de vendas e link de cadastro
 
 O caminho que já funciona: a página de vendas fica no domínio principal
@@ -152,6 +235,40 @@ em **Cobrança › Planos**. O botão copia o endereço absoluto do cadastro com
 arquivado, que são os únicos que o cadastro aceita. Quem abre o link cai em `/signup` com o plano já marcado no
 seletor; o próprio `?plano=` escolhe a moeda do plano, então não é preciso juntar `?moeda=` —
 `/signup?moeda=USD` continua servindo para filtrar pela moeda sem escolher plano.
+
+## Vender pelo seu site, antes do cadastro (Polar)
+
+Com o **Polar** conectado, o botão do seu site pode ir **direto ao pagamento**. A pessoa põe o cartão,
+começa o teste grátis do plano e a conta nasce sozinha:
+
+1. Em **Planos**, deixe o plano **visível às empresas** e clique em **Copiar link de compra**. É esse
+   link que vai no botão do site. Se houver um só plano visível (ou um padrão visível), basta
+   `https://SEU-DOMINIO/comprar`.
+2. Quem clica cai no checkout do Polar, no idioma do navegador, com os dias de teste do plano. No teste
+   nada é cobrado no dia: a primeira cobrança sai quando ele acaba, se a pessoa não cancelar.
+3. Com o cartão confirmado, o sistema cria a empresa (idioma, moeda e fuso pelo país do pagamento),
+   liga a assinatura e manda um **e-mail para criar a senha**. A pessoa entra e cai no assistente que
+   conecta o WhatsApp e monta o atendente.
+
+O que saber:
+
+- **Pagar não abre a conta sozinho.** O Polar não confere se o e-mail digitado é mesmo de quem pagou,
+  então a entrada é sempre pelo e-mail. Se ele não sair (instalação sem e-mail configurado), a tela
+  manda a pessoa para **Criar minha senha**.
+- **Fechou a aba depois de pagar?** O aviso do Polar cria a conta do mesmo jeito.
+- **O e-mail já tem conta aqui:** o sistema não cria outra empresa nem liga o pagamento sozinho. O aviso
+  aparece como erro na **Visão geral**. Para ligar, no Polar, abra o cliente e ponha em **External ID**
+  o id da empresa (está no endereço do painel dela, em Tenants); depois, reenvie o aviso da assinatura
+  em **Settings › Webhooks**.
+- **Só quer entrar quem paga?** Ponha o cadastro em **só por convite**: a tela de cadastro passa a
+  oferecer **Começar meu teste grátis**, que leva ao pagamento.
+- **Só plano visível se compra por link.** O que está em "Só você atribui" responde que o link não está
+  disponível, mesmo com o id certo.
+- **Anuncia na Meta?** O pagamento acontece no Polar, então o pixel do seu site só vê o clique no botão.
+  Acrescente ao link os cookies do pixel, `?fbc=<_fbc>&fbp=<_fbp>` (ou `&fbc=…` se o link já tem
+  `?plano=`): eles seguem nos metadados da assinatura e das faturas do Polar (`meta_fbc`, `meta_fbp` e
+  `navegador`). Com um webhook do Polar apontado para o seu site, você avisa a Meta do teste iniciado e
+  da primeira cobrança, ligados ao anúncio certo. Sem esses parâmetros, nada da pessoa é guardado.
 
 ## Teste grátis pelo seu site, sem cartão
 
@@ -171,10 +288,14 @@ Um formulário do seu site pode criar a conta em teste, sem pedir cartão: veja
    - **Efi Bank:** clique em **Assinar**, escolha **boleto** (ou cartão) na página do Efi e pague
      no ambiente de homologação; volte e clique em **Já paguei**. O boleto de homologação não é
      liquidado automaticamente, então use o simulador do próprio Efi ou o cartão de teste dele.
+   - **Polar:** clique em **Assinar** e pague na página do Polar com o cartão de teste
+     `4242 4242 4242 4242` (ou a opção de banco do sandbox). O teste grátis do plano vira o *trial*
+     do Polar, em dias inteiros, e o Polar registra um pedido de US$ 0 que **não** conta como pagamento.
 3. Em **Cobrança › Visão geral**, a lista "Primeira cobrança: o que falta" mostra o que ainda
    falta.
 4. Deu certo? Volte à **Conexão** e troque pela credencial de produção (`sk_live_`/`rk_live_`,
-   `$aact_prod_` ou `producao:client_id:client_secret`). Até lá, clientes reais **não conseguem pagar**, e uma faixa avisa disso. Se
+   `$aact_prod_`, `producao:client_id:client_secret` ou, no Polar, o token da organização de
+   produção com **Ambiente** em **Produção**). Até lá, clientes reais **não conseguem pagar**, e uma faixa avisa disso. Se
    alguma empresa assinou em teste, a tela avisa que ela volta para o teste grátis; confirme em
    **Publicar mesmo assim**.
 
@@ -182,7 +303,12 @@ A compra de teste pela tela foi provada contra a Stripe de verdade, em modo de t
 Asaas, ela foi provada contra a conta de testes do Asaas por programa e, pela tela, contra um
 simulador do Asaas; a compra **pela tela** contra a conta de testes de verdade ainda não foi
 feita. (Para quem audita: o teste de tela da Stripe passou em 08/10/2026, commit `f2a65a7ae`; o
-do Asaas é `scripts/smoke-asaas.ts` e `tests/e2e/cobranca-asaas.spec.ts`.)
+do Asaas é `scripts/smoke-asaas.ts` e `tests/e2e/cobranca-asaas.spec.ts`.) Com o Polar, o
+adaptador foi provado contra o sandbox de verdade por programa em 21/12/2026 (`scripts/smoke-polar.ts`:
+aviso, cliente, produto privado, checkout com teste grátis pago, troca agendada, portal, ajuste avulso
+e cancelamento no fim) e, pela tela, contra um simulador do Polar (`tests/e2e/cobranca-polar.spec.ts`).
+O aviso do próprio Polar também chegou a uma instalação com https público, conferido pela
+assinatura; a primeira cobrança de um cartão real, no fim do teste, ainda não foi medida.
 
 ## A régua
 
@@ -229,12 +355,17 @@ você (Tenants › empresa › card Cobrança › **Trocar plano**). As regras:
 - **No Efi Bank**, a troca **não é aplicada na assinatura** (o Efi só edita assinatura de cartão, e
   aqui o checkout é link): o preço novo passa a valer no próximo ciclo assistido pela régua, e a
   Visão geral registra `preco_no_provedor: recusado` na auditoria do ciclo.
+- **No Polar**, a troca fica gravada na assinatura e vale na **próxima renovação**, sem cobrança
+  proporcional do Polar (a diferença de quem sobe de plano é cobrada pelo sistema, como nos
+  outros). A Visão geral confere o preço da troca agendada, não o do período atual.
 - **No Asaas**, com a mensalidade do período ainda em aberto, a troca é recusada até o pagamento
   ser confirmado.
 - **Só entre planos com o mesmo intervalo.** Mensal para anual (ou o contrário) é recusado:
   cancele e assine o plano novo.
 - **Com um link de pagamento ainda em aberto** no teste grátis, o sistema expira o link antigo no
-  provedor e a troca vale; se não conseguir expirá-lo, recusa até o link ser pago ou vencer.
+  provedor e a troca vale; se não conseguir expirá-lo, recusa até o link ser pago ou vencer. No
+  **Polar** isso é a regra, não a exceção: ele não expira link pela API, então a troca é recusada
+  até o link ser pago ou vencer (24 h depois de criado).
 - **Uso acima do plano novo** (pessoas ou números a mais) é recusado, com a lista do que remover.
 - A empresa só escolhe planos oferecidos a ela; o plano negociado, só você atribui.
 
@@ -262,8 +393,13 @@ está **Em dia**: no teste grátis, em atraso ou cancelada. Empresa isenta não 
   provedor, o botão devolve o link dela, sem criar outra assinatura. No Asaas, depois do aviso
   do provedor, a empresa vê o mesmo link em Configurações › Plano e cobrança › **Pagar agora**.
   Na Stripe ela não vê o link: o **Assinar** dela abre a mesma sessão enquanto ela vale.
-- **Na Stripe, o link vale 24 horas.** Passou disso, gere de novo.
-- **Trocar o plano no teste grátis** expira o link aberto: gere outro depois da troca.
+- **Na Stripe e no Polar, o link vale 24 horas.** Passou disso, gere de novo.
+- **Trocar o plano no teste grátis** expira o link aberto: gere outro depois da troca. No Polar o
+  link não expira pela API, então a troca espera ele ser pago ou vencer.
+- **Não crie link de checkout fixo por plano no painel do provedor** (no Polar, *Checkout Links*):
+  ele não diz qual empresa pagou, e o sistema não tem como liberá-la sozinho. O link certo é o
+  que o sistema gera, um por empresa. Para vender a quem ainda não tem conta, use o **Copiar link
+  de compra** (seção acima).
 - **O link gerado com a chave de teste morre ao publicar.** Gere de novo depois de trocar pela
   chave de produção.
 - **Quem paga pela Stripe volta para a tela de login** do sistema, e não para uma página de
@@ -312,6 +448,11 @@ endereço, e quem se cadastra por ele nasce ligado a quem indicou.
   Teste grátis, atraso e cancelamento aparecem na lista com zero — a pessoa vê a indicação
   dela sem o sistema prometer o que não entrou. O padrão é **20% do preço do plano**; o valor
   é calculado em centavos e somado **por moeda** (real, dólar e euro não se misturam).
+- **Plano anual.** O valor mostrado é sempre o **do mês**, então a comissão do ano é dividida
+  por 12: um plano de R$ 1.200,00 por ano, a 20%, rende R$ 20,00 por mês enquanto a assinatura
+  estiver paga, e não R$ 240,00 todo mês. Cada parcela é arredondada no centavo, e a soma das doze
+  pode diferir da comissão do ano em até 6 centavos por assinatura. Se a assinatura é cancelada
+  antes do fim do ano, as parcelas param quando ela deixa de estar ativa.
 - **O pagamento da comissão fica fora do sistema.** O DeskcommCRM calcula o **a receber** de
   cada indicador (`relatorioDoIndicador`) e o mostra na tela da empresa-cliente, com as
   empresas que ela indicou, se a assinatura de cada uma está paga e a comissão — sem o dono
