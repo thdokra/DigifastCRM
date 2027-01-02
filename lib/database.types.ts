@@ -6110,6 +6110,7 @@ export type Database = {
           oferecido_ao_cliente: boolean;
           padrao_no_cadastro: boolean;
           preco_cents: number;
+          teto_ia_teste_usd_cents: number | null;
           teto_ia_usd_cents: number | null;
           trial_dias: number;
           updated_at: string;
@@ -6128,6 +6129,7 @@ export type Database = {
           oferecido_ao_cliente?: boolean;
           padrao_no_cadastro?: boolean;
           preco_cents: number;
+          teto_ia_teste_usd_cents?: number | null;
           teto_ia_usd_cents?: number | null;
           trial_dias?: number;
           updated_at?: string;
@@ -6145,6 +6147,7 @@ export type Database = {
           oferecido_ao_cliente?: boolean;
           padrao_no_cadastro?: boolean;
           preco_cents?: number;
+          teto_ia_teste_usd_cents?: number | null;
           teto_ia_usd_cents?: number | null;
           trial_dias?: number;
           updated_at?: string;
